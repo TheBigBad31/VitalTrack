@@ -98,3 +98,33 @@ def test_dashboard_cache_redis_integration(monkeypatch):
     cache.invalidate(user_id=42)
     assert "dashboard:42:false" not in mock_storage
     assert cache.get(key) is None
+
+
+def test_dashboard_cache_upstash_rest_lazy_init(monkeypatch):
+    """Vérifie le support Upstash REST API (HTTPS) avec lazy init sans ping à l'import."""
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://example.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "secret-token")
+
+    mock_http_client = MagicMock()
+    mock_http_client.get.return_value = MagicMock(status_code=200, json=lambda: {"result": '{"ok": true}'})
+    mock_http_client.post.return_value = MagicMock(status_code=200, json=lambda: {"result": 1})
+
+    cache = DashboardCache(ttl=30.0, maxsize=10)
+    # Lazy init : aucune requête réseau à l'instanciation
+    assert cache._backend_initialized is False
+    assert cache._rest_client is None
+
+    # Injection d'un client httpx mocké après _ensure_backend
+    cache._ensure_backend()
+    assert cache._backend_initialized is True
+    assert cache._rest_url == "https://example.upstash.io"
+    cache._rest_client = mock_http_client
+
+    cache.set((7, False), {"ok": True})
+    assert mock_http_client.post.called
+
+    assert cache.get((7, False)) == {"ok": True}
+    assert (7, False) in cache
+
+    cache.invalidate(user_id=7)
+    assert mock_http_client.post.call_count >= 2

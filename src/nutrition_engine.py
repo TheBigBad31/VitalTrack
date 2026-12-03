@@ -78,12 +78,21 @@ class NutritionEngine:
         """Récupère tous les repas enregistrés pour une date donnée."""
         return self.meals_repo.get_meals_for_date(target_date, user_id=user_id)
 
-    def get_daily_nutrition_summary(self, target_date: date, user_id: int = 1) -> Dict[str, Any]:
+    def get_daily_nutrition_summary(
+        self,
+        target_date: date,
+        user_id: int = 1,
+        meals: Optional[List[Any]] = None,
+    ) -> Dict[str, Any]:
         """Agrège tous les repas du jour en totaux et pourcentages de macros."""
-        meals = self.get_meals_by_date(target_date, user_id=user_id)
+        day_meals = (
+            [m for m in meals if getattr(m, "date", None) == target_date]
+            if meals is not None
+            else self.get_meals_by_date(target_date, user_id=user_id)
+        )
         return nutrition_domain.compute_daily_nutrition_summary(
             date_iso=target_date.isoformat(),
-            meals=meals
+            meals=day_meals
         )
 
     # ---------------------------------------------------------
@@ -125,15 +134,18 @@ class NutritionEngine:
         user_height_cm: float = 178.0,
         user_age: int = 35,
         gender: Literal["male", "female"] = "male",
-        user_id: int = 1
+        user_id: int = 1,
+        meals: Optional[List[Any]] = None,
+        activities: Optional[List[Any]] = None,
     ) -> Dict[str, Any]:
         """Calcule le bilan énergétique net et la trajectoire de poids via le domaine."""
         # 1. Calories ingérées (journal des repas)
-        nutri_summary = self.get_daily_nutrition_summary(target_date, user_id=user_id)
+        nutri_summary = self.get_daily_nutrition_summary(target_date, user_id=user_id, meals=meals)
         intake_kcal = nutri_summary["total_calories_kcal"]
 
         # 2. Dépense (table activities via weights_repo ou calcul BMR)
-        activities = self.weights_repo.get_activities(limit=60, user_id=user_id)
+        if activities is None:
+            activities = self.weights_repo.get_activities(limit=60, user_id=user_id)
         day_activity = next((a for a in activities if a.date == target_date), None)
 
         if day_activity and day_activity.total_burned_kcal > 0:
