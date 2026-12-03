@@ -857,4 +857,25 @@ class DevicesRepository(BaseRepository):
             conn.commit()
             return count
 
+    def get_recent_raw_ingest(
+        self,
+        source: str = "health_connect",
+        limit: int = 10,
+        user_id: int = 1,
+    ) -> List[Dict[str, Any]]:
+        """Récupère les derniers pushs raw_ingest pour une source donnée."""
+        with self.get_connection(user_id=user_id) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT received_at, status, payload_json
+                FROM raw_ingest
+                WHERE user_id = ? AND source = ?
+                ORDER BY received_at DESC
+                LIMIT ?
+                """,
+                (user_id, source, limit),
+            )
+            return [dict(r) for r in cursor.fetchall()]
+
 

@@ -378,22 +378,9 @@ def get_health_connect_diagnostics(
     user_id = current_user.id
 
     recent_ingests = []
-    with db.get_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            """
-            SELECT received_at, status, payload_json
-            FROM raw_ingest
-            WHERE user_id = ? AND source = 'health_connect'
-            ORDER BY received_at DESC
-            LIMIT 10
-            """,
-            (user_id,),
-        )
-        rows = cursor.fetchall()
+    rows = db.devices.get_recent_raw_ingest(source="health_connect", limit=10, user_id=user_id)
 
-    for r in rows:
-        d = dict(r)
+    for d in rows:
         workouts_count = 0
         has_workouts = False
         try:

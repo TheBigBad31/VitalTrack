@@ -145,10 +145,7 @@ def login_user(
     db: Database = Depends(get_db),
 ):
     """Connexion classique par email et mot de passe."""
-    with db.get_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT * FROM users WHERE email = ?", (payload.email.strip().lower(),))
-        user = cursor.fetchone()
+    user = db.users.get_user_by_email(payload.email)
 
     if not user or not user.get("password_hash"):
         raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect")
