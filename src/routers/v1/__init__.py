@@ -34,5 +34,6 @@ def create_v1_router(source_router: APIRouter) -> APIRouter:
                 responses=route.responses,
                 deprecated=route.deprecated,
                 name=route.name,
+                include_in_schema=route.include_in_schema,
             )
     return v1_router

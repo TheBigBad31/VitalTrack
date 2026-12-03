@@ -12,34 +12,33 @@ const STATIC_ASSETS = [
   '/static/modules/theme.css',
   '/static/vendor/lucide.min.js',
   '/static/vendor/chart.umd.min.js',
-  '/static/modules/api.js',
-  '/static/modules/lazy.js',
-  '/static/modules/boot.js',
-  '/static/modules/dashboard.js',
-  '/static/modules/auth.js',
-  '/static/modules/device_wizard.js',
-  '/static/modules/saved_meals.js',
-  '/static/modules/macro_goals.js',
-  '/static/modules/views/summary.js',
-  '/static/modules/views/weight.js',
-  '/static/modules/views/activity.js',
-  '/static/modules/views/devices.js',
-  '/static/modules/views/goals.js',
-  '/static/modules/nutrition.js',
-  '/static/modules/nutrition/catalog.js',
-  '/static/modules/nutrition/catalog_modal.js',
-  '/static/modules/nutrition/journal.js',
-  '/static/modules/nutrition/recommendations.js',
-  '/static/modules/nutrition/friends_catalog.js',
-  '/static/modules/nutrition/photo.js',
-  '/static/modules/friends.js'
+  '/static/modules/api.js?v=1.2.0',
+  '/static/modules/lazy.js?v=1.2.0',
+  '/static/modules/boot.js?v=1.2.0',
+  '/static/modules/dashboard.js?v=1.2.0',
+  '/static/modules/auth.js?v=1.2.0',
+  '/static/modules/device_wizard.js?v=1.2.0',
+  '/static/modules/saved_meals.js?v=1.2.0',
+  '/static/modules/macro_goals.js?v=1.2.0',
+  '/static/modules/views/summary.js?v=1.2.0',
+  '/static/modules/views/weight.js?v=1.2.0',
+  '/static/modules/views/activity.js?v=1.2.0',
+  '/static/modules/views/devices.js?v=1.2.0',
+  '/static/modules/views/goals.js?v=1.2.0',
+  '/static/modules/nutrition.js?v=1.2.0',
+  '/static/modules/nutrition/catalog.js?v=1.2.0',
+  '/static/modules/nutrition/catalog_modal.js?v=1.2.0',
+  '/static/modules/nutrition/journal.js?v=1.2.0',
+  '/static/modules/nutrition/recommendations.js?v=1.2.0',
+  '/static/modules/nutrition/friends_catalog.js?v=1.2.0',
+  '/static/modules/nutrition/photo.js?v=1.2.0',
+  '/static/modules/friends.js?v=1.2.0'
 ];
 
 function isSensitiveApiPath(pathname) {
   return (
-    pathname.startsWith('/api/auth/') ||
-    /^\/api\/devices\/[^/]+\/token(?:\/|$)/.test(pathname) ||
-    pathname.startsWith('/api/backup/')
+    /^\/api\/(?:v[0-9]+\/)?(?:auth|backup)(?:\/|$)/.test(pathname) ||
+    /^\/api\/(?:v[0-9]+\/)?devices\/[^/]+\/token(?:\/|$)/.test(pathname)
   );
 }
 
@@ -133,17 +132,21 @@ self.addEventListener('fetch', (event) => {
   // Pour les fichiers statiques : Stale-While-Revalidate en respectant la query (?v=...)
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.match(request).then((cachedResponse) => {
-        const networkFetch = fetch(request).then((networkResponse) => {
-          if (
-            networkResponse &&
-            networkResponse.status === 200 &&
-            (url.pathname.startsWith('/static/') || url.origin === self.location.origin)
-          ) {
-            cache.put(request, networkResponse.clone());
-          }
-          return networkResponse;
-        });
+      return cache.match(request).then((exactMatch) => {
+        return exactMatch || cache.match(request, { ignoreSearch: true });
+      }).then((cachedResponse) => {
+        const networkFetch = fetch(request)
+          .then((networkResponse) => {
+            if (
+              networkResponse &&
+              networkResponse.status === 200 &&
+              (url.pathname.startsWith('/static/') || url.origin === self.location.origin)
+            ) {
+              cache.put(request, networkResponse.clone());
+            }
+            return networkResponse;
+          })
+          .catch(() => cachedResponse || new Response('Offline', { status: 503, statusText: 'Service Unavailable' }));
         return cachedResponse || networkFetch;
       });
     })

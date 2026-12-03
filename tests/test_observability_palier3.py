@@ -110,3 +110,19 @@ def test_tracer_propagation_and_resilience():
     with tracer.start_as_current_span("test_span") as span:
         span.set_attribute("test.key", "test_val")
     assert span is not None
+
+
+def test_route_label_normalization_prevents_cardinality_explosion(client):
+    """Vérifie que /api/meals/1 et /api/meals/2 agrègent sous /api/meals/{meal_id} et les 404 sous /_unmatched."""
+    client.delete("/api/meals/1")
+    client.delete("/api/meals/2")
+    client.get("/api/nonexistent-route-scan-404-a")
+    client.get("/api/nonexistent-route-scan-404-b")
+
+    metrics_text = render_prometheus_metrics()
+    assert 'path="/api/meals/{meal_id}"' in metrics_text
+    assert 'path="/api/meals/1"' not in metrics_text
+    assert 'path="/api/meals/2"' not in metrics_text
+    assert 'path="/_unmatched"' in metrics_text
+    assert 'path="/api/nonexistent-route-scan-404-a"' not in metrics_text
+    assert 'path="/api/nonexistent-route-scan-404-b"' not in metrics_text

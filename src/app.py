@@ -148,18 +148,27 @@ async def performance_and_latency_middleware(request: Request, call_next):
             response = await call_next(request)
         except Exception as exc:
             duration_ms = (time.perf_counter() - start_time) * 1000.0
-            record_http_metric(request.method, request.url.path, 500, duration_ms)
+            route = request.scope.get("route")
+            route_path = getattr(route, "path", None) or request.url.path
+            record_http_metric(request.method, route_path, 500, duration_ms)
             logger.error(
                 f"HTTP {request.method} {request.url.path} failed in {duration_ms:.2f}ms - Exception: {exc}"
             )
             raise exc
 
         duration_ms = (time.perf_counter() - start_time) * 1000.0
-        record_http_metric(request.method, request.url.path, response.status_code, duration_ms)
+        route = request.scope.get("route")
+        raw_route = getattr(route, "path", None)
+        route_path = (
+            "/_unmatched"
+            if response.status_code == 404 and raw_route in (None, "/{full_path:path}")
+            else (raw_route or request.url.path)
+        )
+        record_http_metric(request.method, route_path, response.status_code, duration_ms)
 
         try:
             span.set_attribute("http.status_code", response.status_code)
-            span.set_attribute("http.route", request.url.path)
+            span.set_attribute("http.route", route_path)
             span.set_attribute("http.duration_ms", duration_ms)
         except Exception:
             logger.debug("Impossible de définir les attributs du span OpenTelemetry", exc_info=True)
