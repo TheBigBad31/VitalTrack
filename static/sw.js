@@ -74,6 +74,11 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
+  // Ne jamais intercepter les requêtes cross-origin (ex: Google Identity Services)
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
   // Pour les requêtes API : ne jamais cacher les endpoints sensibles
   if (url.pathname.startsWith('/api/')) {
     if (isSensitiveApiPath(url.pathname)) {

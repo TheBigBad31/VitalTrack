@@ -17,6 +17,18 @@
       }
       if (currentGoogleConfig && currentGoogleConfig.google_client_id) {
         initGoogleIdentityServices();
+      } else if (!currentGoogleConfig || typeof currentGoogleConfig.is_configured === 'undefined') {
+        apiFetch('/api/auth/config').then((res) => {
+          if (res && res.ok) {
+            return res.json();
+          }
+          return null;
+        }).then((cfg) => {
+          if (cfg) {
+            currentGoogleConfig = cfg;
+            initGoogleIdentityServices();
+          }
+        }).catch(() => {});
       }
       if (window.lucide && lucide.createIcons) {
         try { lucide.createIcons(); } catch (e) {}
@@ -53,6 +65,9 @@
         }
         if (tabEmail) {
           tabEmail.className = "py-2 rounded-lg text-slate-400 hover:text-white flex items-center justify-center space-x-1.5 transition-all";
+        }
+        if (currentGoogleConfig && currentGoogleConfig.google_client_id) {
+          initGoogleIdentityServices();
         }
       } else {
         if (panelGoogle) panelGoogle.classList.add('hidden');
@@ -261,19 +276,67 @@
       }
     }
 
+    let _gsiInitializedClientId = null;
+    let _gsiRetryTimer = null;
+    let _gsiRetryAttempts = 0;
+    const _GSI_MAX_RETRY_ATTEMPTS = 40;
+
     function initGoogleIdentityServices() {
       const noticeEl = document.getElementById('gsi-unconfigured-notice');
-      if (!currentGoogleConfig.google_client_id || typeof google === 'undefined' || !google.accounts || !google.accounts.id) {
+      const clientId = (currentGoogleConfig && currentGoogleConfig.google_client_id)
+        ? String(currentGoogleConfig.google_client_id).trim()
+        : '';
+
+      if (!clientId) {
+        if (_gsiRetryTimer) {
+          clearTimeout(_gsiRetryTimer);
+          _gsiRetryTimer = null;
+        }
+        _gsiRetryAttempts = 0;
         if (noticeEl) noticeEl.classList.remove('hidden');
         return;
       }
+
+      if (typeof google === 'undefined' || !google.accounts || !google.accounts.id) {
+        if (_gsiRetryAttempts < _GSI_MAX_RETRY_ATTEMPTS) {
+          _gsiRetryAttempts += 1;
+          if (noticeEl) noticeEl.classList.add('hidden');
+          if (!_gsiRetryTimer) {
+            _gsiRetryTimer = setTimeout(() => {
+              _gsiRetryTimer = null;
+              initGoogleIdentityServices();
+            }, 250);
+          }
+          const gsiScript = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
+          if (gsiScript && !gsiScript.dataset.vtGsiListener) {
+            gsiScript.dataset.vtGsiListener = '1';
+            gsiScript.addEventListener('load', () => {
+              _gsiRetryAttempts = 0;
+              initGoogleIdentityServices();
+            }, { once: true });
+          }
+          return;
+        }
+        if (noticeEl) noticeEl.classList.remove('hidden');
+        return;
+      }
+
+      if (_gsiRetryTimer) {
+        clearTimeout(_gsiRetryTimer);
+        _gsiRetryTimer = null;
+      }
+      _gsiRetryAttempts = 0;
       if (noticeEl) noticeEl.classList.add('hidden');
+
       try {
-        google.accounts.id.initialize({
-          client_id: currentGoogleConfig.google_client_id,
-          callback: handleGoogleCredentialResponse,
-          auto_select: false
-        });
+        if (_gsiInitializedClientId !== clientId) {
+          google.accounts.id.initialize({
+            client_id: clientId,
+            callback: handleGoogleCredentialResponse,
+            auto_select: false
+          });
+          _gsiInitializedClientId = clientId;
+        }
 
         const btnContainer = document.getElementById('gsi-button-container');
         if (btnContainer) {
