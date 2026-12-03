@@ -10,7 +10,7 @@ on:
         type: string
       js-glob:
         description: 'Globs to check for JavaScript syntax and assets'
-        default: 'static/sw.js static/modules/*.js static/modules/views/*.js'
+        default: 'static/sw.js static/modules/*.js static/modules/views/*.js static/modules/nutrition/*.js'
         required: false
         type: string
 
