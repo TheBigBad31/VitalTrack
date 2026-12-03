@@ -107,12 +107,20 @@ function openOfflineQueueDB() {
 
 async function enqueueOfflineMutation(url, opts) {
   const db = await openOfflineQueueDB();
+  const sanitizedHeaders = {};
+  if (opts.headers) {
+    for (const [key, value] of Object.entries(opts.headers)) {
+      if (key.toLowerCase() !== 'authorization') {
+        sanitizedHeaders[key] = value;
+      }
+    }
+  }
   return new Promise((resolve, reject) => {
     const tx = db.transaction(OFFLINE_QUEUE_STORE, 'readwrite');
     tx.objectStore(OFFLINE_QUEUE_STORE).add({
       url,
       method: opts.method || 'POST',
-      headers: opts.headers || {},
+      headers: sanitizedHeaders,
       body: opts.body || null,
       createdAt: new Date().toISOString()
     });
