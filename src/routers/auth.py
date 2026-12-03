@@ -169,7 +169,7 @@ def login_user(
     }
 
 
-@router.post("/api/auth/google")
+@router.post("/api/auth/google", dependencies=[Depends(rate_limit_login)])
 def authenticate_google_user(
     payload: GoogleAuthPayload,
     request: Request,

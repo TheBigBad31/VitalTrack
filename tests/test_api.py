@@ -759,7 +759,7 @@ def test_production_neon_failure_returns_503(monkeypatch):
             assert err_data["status"] == "error"
             assert err_data["error"] == "Service Unavailable"
             assert "Base de données Neon PostgreSQL temporairement inaccessible en production" in err_data["detail"]
-            assert "Connection refused" in err_data["technical_error"]
+            assert "technical_error" not in err_data
         finally:
             app_module.db = old_db
 

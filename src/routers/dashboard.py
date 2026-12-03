@@ -107,7 +107,7 @@ async def get_dashboard_data(
     today_metrics = [m for m in daily_metrics_rows if m.date == today]
     today_metric = today_metrics[0] if today_metrics else None
 
-    daily_nutrition = nutrition_engine.get_daily_nutrition_summary(today, user_id=user_id)
+    daily_nutrition = nutrition_engine.get_daily_nutrition_summary(today, user_id=user_id, meals=meals)
     energy_balance = nutrition_engine.calculate_daily_energy_balance(
         target_date=today,
         user_weight_kg=effective_weight_kg,
@@ -115,6 +115,8 @@ async def get_dashboard_data(
         user_age=profile.get("age", 35),
         gender=profile.get("gender", "male"),
         user_id=user_id,
+        meals=meals,
+        activities=activities,
     )
     today_workouts = [
         w for w in (user_workouts or [])
@@ -145,6 +147,7 @@ async def get_dashboard_data(
         target_calories_override=dynamic_tdee["target_calories_intake"],
         carbs_target_override=dynamic_tdee["daily_carbs_target_g"],
         weight_kg=effective_weight_kg,
+        profile=profile,
     )
     effective_target_calories = daily_targets["calories"]
     metabolic_plateau = detect_metabolic_plateau(

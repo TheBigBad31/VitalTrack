@@ -99,15 +99,20 @@ def parse_rate_limit(rate_str: str) -> Tuple[int, int]:
 
 
 def get_remote_address(request: Request) -> str:
-    """Extrait l'adresse IP cliente depuis X-Forwarded-For (Vercel/Proxy) ou request.client."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        first_ip = forwarded.split(",")[0].strip()
+    """Extrait l'adresse IP cliente depuis les en-têtes proxy fiables (Vercel/X-Real-IP) ou request.client."""
+    vercel_ip = request.headers.get("x-vercel-forwarded-for")
+    if vercel_ip:
+        first_ip = vercel_ip.split(",")[0].strip()
         if first_ip:
             return first_ip
     real_ip = request.headers.get("x-real-ip")
     if real_ip and real_ip.strip():
         return real_ip.strip()
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        first_ip = forwarded.split(",")[0].strip()
+        if first_ip:
+            return first_ip
     if request.client and request.client.host:
         return str(request.client.host)
     return "127.0.0.1"

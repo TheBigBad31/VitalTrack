@@ -17,19 +17,26 @@ try:
 except ImportError:
     TTLCache = None  # type: ignore
 
-# Tentative d'import de redis
+# Tentative d'import de redis (TCP fallback)
 try:
     import redis
 except ImportError:
     redis = None  # type: ignore
+
+# Tentative d'import de httpx (Upstash REST API HTTPS)
+try:
+    import httpx
+except ImportError:
+    httpx = None  # type: ignore
 
 
 class DashboardCache:
     """Gestionnaire de cache hybride pour le dashboard.
     
     Supporte:
-    1. Upstash Redis / Redis distribué via REDIS_URL ou UPSTASH_REDIS_REST_URL/REDIS_URI si configuré.
-    2. Fallback automatique sur cachetools.TTLCache (avec maxsize anti-fuite mémoire et thread-safety).
+    1. Upstash Redis / Vercel KV via REST API HTTPS (UPSTASH_REDIS_REST_URL / KV_REST_API_URL).
+    2. Redis TCP classique via UPSTASH_REDIS_URL / REDIS_URL.
+    3. Fallback automatique sur cachetools.TTLCache (avec maxsize anti-fuite mémoire et thread-safety).
     Expose également une interface dict-like pour rétro-compatibilité (ex: `cache_key in DASHBOARD_CACHE`, `DASHBOARD_CACHE[cache_key]`).
     """
 
@@ -45,26 +52,45 @@ class DashboardCache:
             self._local_cache = {}
 
         self._redis_client = None
-        self._init_redis()
+        self._rest_url: Optional[str] = None
+        self._rest_token: Optional[str] = None
+        self._rest_client: Optional[Any] = None
+        self._backend_initialized = False
 
-    def _init_redis(self) -> None:
-        """Initialise la connexion Redis si REDIS_URL ou UPSTASH_REDIS_URL est présent."""
-        redis_url = os.getenv("UPSTASH_REDIS_URL") or os.getenv("REDIS_URL")
-        if redis_url and redis is not None:
-            try:
-                # Upstash Redis supporte redis-py avec ssl si rediss://
-                self._redis_client = redis.Redis.from_url(
-                    redis_url,
-                    decode_responses=True,
-                    socket_connect_timeout=2.0,
-                    socket_timeout=2.0,
+    def _ensure_backend(self) -> None:
+        """Initialise paresseusement le backend distribué (Upstash REST HTTPS ou Redis TCP) sans ping à l'import."""
+        if self._backend_initialized or self._redis_client is not None:
+            return
+        with self._lock:
+            if self._backend_initialized or self._redis_client is not None:
+                return
+            self._backend_initialized = True
+
+            # 1. Priorité à l'API REST Upstash / Vercel KV (HTTPS, idéal Serverless)
+            rest_url = os.getenv("UPSTASH_REDIS_REST_URL") or os.getenv("KV_REST_API_URL")
+            rest_token = os.getenv("UPSTASH_REDIS_REST_TOKEN") or os.getenv("KV_REST_API_TOKEN")
+            if rest_url and rest_token and httpx is not None:
+                self._rest_url = rest_url.rstrip("/")
+                self._rest_token = rest_token
+                self._rest_client = httpx.Client(
+                    timeout=2.0,
+                    headers={"Authorization": f"Bearer {self._rest_token}"},
                 )
-                # Test ping rapide
-                self._redis_client.ping()
-                logger.info("DashboardCache: Connecté avec succès à Redis (%s)", redis_url.split("@")[-1])
-            except Exception as e:
-                logger.warning("DashboardCache: Impossible de se connecter à Redis (%s), fallback local TTLCache actif.", e)
-                self._redis_client = None
+                return
+
+            # 2. Fallback Redis TCP si UPSTASH_REDIS_URL ou REDIS_URL est présent
+            redis_url = os.getenv("UPSTASH_REDIS_URL") or os.getenv("REDIS_URL")
+            if redis_url and redis is not None:
+                try:
+                    self._redis_client = redis.Redis.from_url(
+                        redis_url,
+                        decode_responses=True,
+                        socket_connect_timeout=2.0,
+                        socket_timeout=2.0,
+                    )
+                except Exception as e:
+                    logger.warning("DashboardCache: Impossible d'initialiser Redis (%s), fallback local TTLCache actif.", e)
+                    self._redis_client = None
 
     def _make_key(self, key: Any) -> str:
         if isinstance(key, tuple):
@@ -73,7 +99,20 @@ class DashboardCache:
 
     def get(self, key: Tuple[int, bool]) -> Optional[Any]:
         """Récupère la valeur en cache pour la clé (user_id, include_simulation)."""
-        # 1. Tentative Redis si disponible
+        self._ensure_backend()
+        # 1. Tentative Upstash REST API si disponible
+        if self._rest_client is not None and self._rest_url:
+            try:
+                redis_key = self._make_key(key)
+                resp = self._rest_client.get(f"{self._rest_url}/get/{redis_key}")
+                if resp.status_code == 200:
+                    val = resp.json().get("result")
+                    if val is not None:
+                        return json.loads(val)
+            except Exception as e:
+                logger.debug("DashboardCache Upstash REST get error: %s", e)
+
+        # 2. Tentative Redis TCP si disponible
         if self._redis_client is not None:
             try:
                 redis_key = self._make_key(key)
@@ -99,8 +138,20 @@ class DashboardCache:
 
     def set(self, key: Tuple[int, bool], value: Any, ttl: Optional[float] = None) -> None:
         """Stocke une valeur en cache avec TTL."""
+        self._ensure_backend()
         expiry = int(ttl or self.ttl)
-        # 1. Redis
+        # 1. Upstash REST API
+        if self._rest_client is not None and self._rest_url:
+            try:
+                redis_key = self._make_key(key)
+                self._rest_client.post(
+                    f"{self._rest_url}/pipeline",
+                    json=[["SET", redis_key, json.dumps(value), "EX", expiry]],
+                )
+            except Exception as e:
+                logger.debug("DashboardCache Upstash REST set error: %s", e)
+
+        # 2. Redis TCP
         if self._redis_client is not None:
             try:
                 redis_key = self._make_key(key)
@@ -118,7 +169,25 @@ class DashboardCache:
 
     def invalidate(self, user_id: Optional[int] = None) -> None:
         """Invalide le cache globalement ou pour un utilisateur spécifique."""
-        # 1. Redis
+        self._ensure_backend()
+        # 1. Upstash REST API
+        if self._rest_client is not None and self._rest_url:
+            try:
+                if user_id is None:
+                    resp = self._rest_client.post(self._rest_url, json=["KEYS", "dashboard:*"])
+                    if resp.status_code == 200:
+                        keys = resp.json().get("result") or []
+                        if keys:
+                            self._rest_client.post(self._rest_url, json=["DEL", *keys])
+                else:
+                    self._rest_client.post(
+                        f"{self._rest_url}/pipeline",
+                        json=[["DEL", f"dashboard:{user_id}:true", f"dashboard:{user_id}:false"]],
+                    )
+            except Exception as e:
+                logger.debug("DashboardCache Upstash REST invalidate error: %s", e)
+
+        # 2. Redis TCP
         if self._redis_client is not None:
             try:
                 if user_id is None:
@@ -145,6 +214,15 @@ class DashboardCache:
 
     # Compatibilité dict-like pour le code existant et les tests
     def __contains__(self, key: Any) -> bool:
+        self._ensure_backend()
+        if self._rest_client is not None and self._rest_url:
+            try:
+                redis_key = self._make_key(key)
+                resp = self._rest_client.post(self._rest_url, json=["EXISTS", redis_key])
+                if resp.status_code == 200 and resp.json().get("result"):
+                    return True
+            except Exception:
+                pass
         if self._redis_client is not None:
             try:
                 redis_key = self._make_key(key)
@@ -170,6 +248,13 @@ class DashboardCache:
         self.set(key, actual_val)
 
     def pop(self, key: Any, default: Any = None) -> Any:
+        self._ensure_backend()
+        if self._rest_client is not None and self._rest_url:
+            try:
+                redis_key = self._make_key(key)
+                self._rest_client.post(self._rest_url, json=["DEL", redis_key])
+            except Exception:
+                pass
         if self._redis_client is not None:
             try:
                 redis_key = self._make_key(key)

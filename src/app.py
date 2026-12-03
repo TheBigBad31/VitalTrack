@@ -215,14 +215,17 @@ async def vercel_path_resolver_middleware(request: Request, call_next):
 @app.exception_handler(DatabaseServiceUnavailableError)
 async def database_service_unavailable_handler(request: Request, exc: DatabaseServiceUnavailableError):
     """Intercepte les pannes de connexion Neon PostgreSQL en environnement de production et renvoie une 503."""
+    content = {
+        "status": "error",
+        "error": "Service Unavailable",
+        "detail": "Base de données Neon PostgreSQL temporairement inaccessible en production. Sauvegarde sur SQLite désactivée pour éviter toute perte de données.",
+    }
+    is_prod = os.getenv("ENVIRONMENT", "").lower() == "production" or os.getenv("VERCEL") == "1"
+    if not is_prod:
+        content["technical_error"] = str(exc)
     return JSONResponse(
         status_code=503,
-        content={
-            "status": "error",
-            "error": "Service Unavailable",
-            "detail": "Base de données Neon PostgreSQL temporairement inaccessible en production. Sauvegarde sur SQLite désactivée pour éviter toute perte de données.",
-            "technical_error": str(exc),
-        },
+        content=content,
     )
 
 

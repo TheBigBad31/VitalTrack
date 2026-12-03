@@ -24,9 +24,11 @@ def get_daily_nutrition_targets(
     target_calories_override: Optional[float] = None,
     carbs_target_override: Optional[float] = None,
     weight_kg: Optional[float] = None,
+    profile: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Récupère les objectifs nutritionnels quotidiens unifiés (cibles + règles plancher/plafond/fourchette)."""
-    profile = db.get_user_profile(user_id=user_id) if hasattr(db, "get_user_profile") else None
+    if profile is None and hasattr(db, "get_user_profile"):
+        profile = db.get_user_profile(user_id=user_id)
 
     eff_weight = weight_kg
     if eff_weight is None and hasattr(db, "get_weights"):
