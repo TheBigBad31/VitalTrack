@@ -23,3 +23,17 @@ def test_vercel_json_gis_headers():
     )
 
     assert headers.get("Cross-Origin-Opener-Policy") == "same-origin-allow-popups"
+
+
+def test_vercel_json_static_cache_control_missing_v():
+    vercel_path = Path(__file__).resolve().parent.parent / "vercel.json"
+    data = json.loads(vercel_path.read_text(encoding="utf-8"))
+
+    static_blocks = [
+        block for block in data.get("headers", []) if block.get("source") == "/static/(.*)"
+    ]
+    assert len(static_blocks) == 2, f"Expected 2 '/static/(.*)' blocks, got {len(static_blocks)}"
+
+    immutable_block, fallback_block = static_blocks
+    assert immutable_block.get("has") == [{"type": "query", "key": "v"}]
+    assert fallback_block.get("missing") == [{"type": "query", "key": "v"}]

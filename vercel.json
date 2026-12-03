@@ -18,6 +18,12 @@
     },
     {
       "source": "/static/(.*)",
+      "missing": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
       "headers": [
         {
           "key": "Cache-Control",
