@@ -998,6 +998,11 @@ def update_catalog_item_benefits(
     item = db.get_food_item_by_id(item_id, user_id=current_user.id)
     if not item:
         raise HTTPException(status_code=404, detail="Élément de catalogue introuvable")
+    if item.is_public or item.user_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Accès refusé : vous ne pouvez modifier que vos propres aliments",
+        )
     updated_benefits = db.set_food_item_benefits(item_id, req.benefits)
     return [b.model_dump() for b in updated_benefits]
 
