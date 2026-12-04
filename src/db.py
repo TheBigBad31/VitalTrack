@@ -457,6 +457,22 @@ class Database:
                     ) THEN
                         ALTER TABLE user_profile ADD COLUMN IF NOT EXISTS nutrition_goals_config TEXT;
                     END IF;
+
+                    -- 5. Table refresh_tokens : filet de sécurité idempotent (BALI-315)
+                    CREATE TABLE IF NOT EXISTS refresh_tokens (
+                        id SERIAL PRIMARY KEY,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        token_hash TEXT NOT NULL UNIQUE,
+                        family_id TEXT NOT NULL,
+                        expires_at TEXT NOT NULL,
+                        revoked_at TEXT,
+                        replaced_by_hash TEXT,
+                        created_at TEXT NOT NULL,
+                        user_agent TEXT
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens(user_id);
+                    CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family_id ON refresh_tokens(family_id);
+                    CREATE UNIQUE INDEX IF NOT EXISTS idx_refresh_tokens_token_hash ON refresh_tokens(token_hash);
                 END $$;
             """)
             conn.commit()
