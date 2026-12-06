@@ -12,7 +12,7 @@ devices:
     scopes:
       - "user.metrics"
       - "user.info"
-    demo_mode_fallback: true
+    demo_mode_fallback: false
     config:
       client_id: ""
       client_secret: ""
@@ -27,7 +27,7 @@ devices:
     enabled: true
     auth_type: "bearer_token"
     api_url: "https://api.ouraring.com/v2/usercollection"
-    demo_mode_fallback: true
+    demo_mode_fallback: false
     config:
       personal_access_token: ""
 
@@ -43,7 +43,7 @@ devices:
       - "https://www.googleapis.com/auth/fitness.body.read"
       - "https://www.googleapis.com/auth/fitness.sleep.read"
     webhook_endpoint: "/api/webhooks/health-connect"
-    demo_mode_fallback: true
+    demo_mode_fallback: false
     config:
       client_id: ""
       client_secret: ""

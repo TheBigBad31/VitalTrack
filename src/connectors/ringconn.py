@@ -130,6 +130,7 @@ class RingConnConnector(BaseHealthConnector):
 
         if is_test_mode:
             # En mode test, retourner la simulation au lieu d'appeler l'API réelle
+            self.assert_simulation_allowed()
             return self._generate_simulated_activities(start_date, end_date)
 
         try:

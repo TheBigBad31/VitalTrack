@@ -185,7 +185,9 @@ class MobileHealthWebhookConnector(BaseHealthConnector):
                 "health_connect" if "connect" in source_name or "android" in source_name else (
                     "apple_health" if "apple" in source_name else (
                         "oura" if "oura" in source_name.lower() else (
-                            "strava" if "strava" in source_name else "demo"
+                            "strava" if "strava" in source_name else (
+                                source_name.strip().lower() if source_name and source_name.strip() else "webhook"
+                            )
                         )
                     )
                 )
