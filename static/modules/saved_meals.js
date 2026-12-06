@@ -61,29 +61,14 @@
         if (res.ok) {
           currentEstimatedMeal = await res.json();
         } else {
-          // Fallback local estimation
-          currentEstimatedMeal = {
-            items: [
-              { name: "Blanc de poulet", portion_g: 150 * scale, calories_kcal: 180 * scale, protein_g: 39 * scale, carbs_g: 0, fat_g: 2.7 * scale },
-              { name: "Riz basmati", portion_g: 180 * scale, calories_kcal: 234 * scale, protein_g: 4.8 * scale, carbs_g: 50.4 * scale, fat_g: 0.5 * scale },
-              { name: "Brocolis", portion_g: 150 * scale, calories_kcal: 52 * scale, protein_g: 4.2 * scale, carbs_g: 10.5 * scale, fat_g: 0.6 * scale }
-            ],
-            total_calories_kcal: Math.round(466 * scale),
-            total_protein_g: Math.round(48 * scale),
-            total_carbs_g: Math.round(61 * scale),
-            total_fat_g: Math.round(3.8 * scale)
-          };
+          const errData = await res.json().catch(() => ({}));
+          const errMsg = errData.detail || "Impossible d'estimer ce repas. Vérifiez la photo ou la description.";
+          currentEstimatedMeal = null;
+          if (typeof showToast === 'function') showToast(errMsg, 'error');
         }
       } catch (err) {
-        currentEstimatedMeal = {
-          items: [
-            { name: "Assiette équilibrée", portion_g: 450 * scale, calories_kcal: 550 * scale, protein_g: 35 * scale, carbs_g: 65 * scale, fat_g: 14 * scale }
-          ],
-          total_calories_kcal: Math.round(550 * scale),
-          total_protein_g: Math.round(35 * scale),
-          total_carbs_g: Math.round(65 * scale),
-          total_fat_g: Math.round(14 * scale)
-        };
+        currentEstimatedMeal = null;
+        if (typeof showToast === 'function') showToast("Erreur réseau lors de l'estimation du repas.", 'error');
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4 mr-1"></i> Ré-estimer les Calories & Macros`;
@@ -108,9 +93,9 @@
       document.getElementById('meal-estimation-result').classList.remove('hidden');
 
       document.getElementById('est-calories').innerText = `${Math.round(currentEstimatedMeal.total_calories_kcal || 0)} kcal`;
-      document.getElementById('est-protein').innerText = `${Math.round(currentEstimatedMeal.total_protein_g || 0)}g`;
-      document.getElementById('est-carbs').innerText = `${Math.round(currentEstimatedMeal.total_carbs_g || 0)}g`;
-      document.getElementById('est-fat').innerText = `${Math.round(currentEstimatedMeal.total_fat_g || 0)}g`;
+      document.getElementById('est-protein').innerText = `${Math.round(currentEstimatedMeal.protein_g ?? currentEstimatedMeal.total_protein_g ?? 0)}g`;
+      document.getElementById('est-carbs').innerText = `${Math.round(currentEstimatedMeal.carbs_g ?? currentEstimatedMeal.total_carbs_g ?? 0)}g`;
+      document.getElementById('est-fat').innerText = `${Math.round(currentEstimatedMeal.fat_g ?? currentEstimatedMeal.total_fat_g ?? 0)}g`;
 
       const listEl = document.getElementById('est-items-list');
       listEl.innerHTML = (currentEstimatedMeal.items || []).map(item => `
@@ -471,10 +456,10 @@
         meal_type: mealType,
         serving_size: "1 portion",
         calories: Math.round(currentEstimatedMeal.total_calories_kcal || 0),
-        protein_g: Math.round(currentEstimatedMeal.total_protein_g || 0),
-        carbs_g: Math.round(currentEstimatedMeal.total_carbs_g || 0),
-        fat_g: Math.round(currentEstimatedMeal.total_fat_g || 0),
-        fiber_g: Math.round(currentEstimatedMeal.total_fiber_g || 0),
+        protein_g: Math.round(currentEstimatedMeal.protein_g ?? currentEstimatedMeal.total_protein_g ?? 0),
+        carbs_g: Math.round(currentEstimatedMeal.carbs_g ?? currentEstimatedMeal.total_carbs_g ?? 0),
+        fat_g: Math.round(currentEstimatedMeal.fat_g ?? currentEstimatedMeal.total_fat_g ?? 0),
+        fiber_g: Math.round(currentEstimatedMeal.fiber_g ?? currentEstimatedMeal.total_fiber_g ?? 0),
         ingredients: (currentEstimatedMeal.items || []).map(i => `${i.name} (${Math.round(i.portion_g || 100)}g)`).join(', '),
         items: currentEstimatedMeal.items || [],
         photo_url: currentUploadedPhotoUrl || null,

@@ -204,11 +204,23 @@ def detect_metabolic_plateau(
     activity_kcal_by_day: Dict[date, float] = {}
     for a in activities or []:
         a_date = _to_date(getattr(a, "date", None) if not isinstance(a, dict) else a.get("date"))
-        a_kcal = getattr(a, "calories_burned_kcal", None) if not isinstance(a, dict) else a.get("calories_burned_kcal")
+        if isinstance(a, dict):
+            a_kcal = a.get("active_calories_kcal")
+            if a_kcal is None:
+                a_kcal = a.get("total_burned_kcal")
+            if a_kcal is None:
+                a_kcal = a.get("calories_burned_kcal")
+        else:
+            a_kcal = getattr(a, "active_calories_kcal", None)
+            if a_kcal is None:
+                a_kcal = getattr(a, "total_burned_kcal", None)
+            if a_kcal is None:
+                a_kcal = getattr(a, "calories_burned_kcal", None)
         if a_date and a_kcal is not None and cutoff_14d <= a_date <= ref_date:
             activity_kcal_by_day[a_date] = activity_kcal_by_day.get(a_date, 0.0) + float(a_kcal)
 
-    ref_weight = moving_avg_7d or moving_avg_14d or float(profile.get("weight_kg") or 79.5)
+    latest_weight = recent_weights[-1][1] if recent_weights else None
+    ref_weight = moving_avg_7d or moving_avg_14d or latest_weight or float(profile.get("weight_kg") or profile.get("current_weight_kg") or 70.0)
     bmr = _compute_bmr_mifflin_st_jeor(
         weight_kg=ref_weight,
         height_cm=float(profile.get("height_cm") or 178.0),

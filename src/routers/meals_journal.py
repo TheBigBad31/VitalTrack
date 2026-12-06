@@ -505,18 +505,9 @@ def log_meal(
         )
         saved = db.insert_meal(entry, user_id=current_user.id)
     else:
-        est = calorie_estimator.analyze_meal(
-            description=None,
-            portion_scale=req.portion_scale,
-            meal_type=meal_type
-        )
-        items = [FoodItem(**item) for item in est.get("items", [])]
-        saved = nutrition_engine.log_meal(
-            date_val=target_date,
-            meal_type=meal_type,
-            items=items,
-            photo_data_url=req.photo_data_url,
-            user_id=current_user.id
+        raise HTTPException(
+            status_code=422,
+            detail="Un repas doit contenir au moins un aliment (items) ou des calories (total_calories_kcal)."
         )
 
     items_dict = [it.model_dump() for it in items]

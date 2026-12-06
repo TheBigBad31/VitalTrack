@@ -313,8 +313,25 @@ def compute_weighted_meal_recommendations(
     targets: Dict[str, float],
     meal_averages: Dict[str, Dict[str, Any]],
     historical_meals: Optional[List[Dict[str, Any]]] = None,
+    meal_shares: Optional[Dict[str, float]] = None,
+    user_profile: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Calcule les nutriments restants et les fourchettes conseillées pondérées pour les repas non remplis."""
+    effective_shares = dict(DEFAULT_MEAL_SHARES)
+    raw_dist = meal_shares
+    if raw_dist is None and user_profile is not None:
+        raw_dist = (
+            getattr(user_profile, "meal_distribution", None)
+            if not isinstance(user_profile, dict)
+            else user_profile.get("meal_distribution")
+        )
+    if isinstance(raw_dist, dict):
+        for mt_key, share_val in raw_dist.items():
+            if share_val is not None:
+                try:
+                    effective_shares[mt_key] = float(share_val)
+                except (ValueError, TypeError):
+                    pass
     consumed = {
         "calories": float(day_summary.get("total_calories", 0.0) or 0.0),
         "protein_g": float(day_summary.get("total_protein_g", 0.0) or 0.0),
@@ -361,7 +378,7 @@ def compute_weighted_meal_recommendations(
             if avg_val > 0.0:
                 weights[mt] = avg_val
             else:
-                weights[mt] = DEFAULT_MEAL_SHARES.get(mt, 0.25) * max(targets[k], 1.0)
+                weights[mt] = effective_shares.get(mt, 0.25) * max(targets[k], 1.0)
 
         total_weight = sum(weights.values())
         for mt in unfilled_meals:

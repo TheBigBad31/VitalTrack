@@ -148,7 +148,7 @@ async function lookupBarcode(barcode) {
   if (statusEl) statusEl.textContent = `Recherche OpenFoodFacts (${barcode})...`;
 
   try {
-    const res = await fetch(`/api/meals/barcode/${encodeURIComponent(barcode)}`);
+    const res = await apiFetch(`/api/meals/barcode/${encodeURIComponent(barcode)}`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || 'Produit non trouvé sur OpenFoodFacts');
@@ -205,11 +205,11 @@ function displayScannedProduct(product) {
     }
   }
 
-  const cals100 = product.calories_100g || 0;
-  const p100 = product.protein_100g || 0;
-  const g100 = product.carbs_100g || 0;
-  const l100 = product.fat_100g || 0;
-  const f100 = product.fiber_100g || 0;
+  const cals100 = product.cal_100g ?? product.calories ?? 0;
+  const p100 = product.protein_g ?? 0;
+  const g100 = product.carbs_g ?? 0;
+  const l100 = product.fat_g ?? 0;
+  const f100 = product.fiber_g ?? 0;
 
   const calsEl = document.getElementById('barcode-result-cals');
   if (calsEl) calsEl.textContent = `${Math.round(cals100)} kcal`;
@@ -232,7 +232,7 @@ function updateBarcodeLivePortionMacros() {
   const qty = parseFloat(qtyInput && qtyInput.value) || 0;
   const ratio = qty / 100.0;
 
-  const cals = Math.round((currentScannedProduct.calories_100g || 0) * ratio);
+  const cals = Math.round((currentScannedProduct.cal_100g ?? currentScannedProduct.calories ?? 0) * ratio);
   const liveEl = document.getElementById('barcode-live-portion-cals');
   if (liveEl) liveEl.textContent = `${cals} kcal pour ${qty}g`;
 }
@@ -242,22 +242,19 @@ async function addScannedProductToCatalog() {
   try {
     const payload = {
       name: currentScannedProduct.name,
-      brand: currentScannedProduct.brand || null,
-      barcode: currentScannedProduct.barcode || null,
-      nutriscore: currentScannedProduct.nutriscore || null,
-      calories_per_100g: currentScannedProduct.calories_100g || 0,
-      protein_per_100g: currentScannedProduct.protein_100g || 0,
-      carbs_per_100g: currentScannedProduct.carbs_100g || 0,
-      fat_per_100g: currentScannedProduct.fat_100g || 0,
-      fiber_per_100g: currentScannedProduct.fiber_100g || 0,
       category: 'other',
       item_type: 'food',
-      default_portion_g: 100,
-      default_unit: 'g',
+      default_unit: currentScannedProduct.default_unit || 'g',
+      default_quantity: currentScannedProduct.default_quantity || 100,
+      calories_per_unit: currentScannedProduct.cal_100g ?? currentScannedProduct.calories ?? 0,
+      protein_per_unit_g: currentScannedProduct.protein_g ?? 0,
+      carbs_per_unit_g: currentScannedProduct.carbs_g ?? 0,
+      fat_per_unit_g: currentScannedProduct.fat_g ?? 0,
+      fiber_per_unit_g: currentScannedProduct.fiber_g ?? 0,
       photo_url: currentScannedProduct.photo_url || null
     };
 
-    const res = await fetch('/api/catalog/items', {
+    const res = await apiFetch('/api/catalog/items', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -301,18 +298,18 @@ async function addScannedProductToActiveMeal() {
     name: currentScannedProduct.name,
     quantity: qty,
     unit: 'g',
-    calories: Math.round(((currentScannedProduct.calories_100g || 0) * qty) / 100.0),
-    protein_g: Math.round(((currentScannedProduct.protein_100g || 0) * qty) / 10.0) / 10.0,
-    carbs_g: Math.round(((currentScannedProduct.carbs_100g || 0) * qty) / 10.0) / 10.0,
-    fat_g: Math.round(((currentScannedProduct.fat_100g || 0) * qty) / 10.0) / 10.0,
-    fiber_g: Math.round(((currentScannedProduct.fiber_100g || 0) * qty) / 10.0) / 10.0,
+    calories: Math.round(((currentScannedProduct.cal_100g ?? currentScannedProduct.calories ?? 0) * qty) / 100.0),
+    protein_g: Math.round(((currentScannedProduct.protein_g ?? 0) * qty) / 10.0) / 10.0,
+    carbs_g: Math.round(((currentScannedProduct.carbs_g ?? 0) * qty) / 10.0) / 10.0,
+    fat_g: Math.round(((currentScannedProduct.fat_g ?? 0) * qty) / 10.0) / 10.0,
+    fiber_g: Math.round(((currentScannedProduct.fiber_g ?? 0) * qty) / 10.0) / 10.0,
     barcode: currentScannedProduct.barcode || null,
     nutriscore: currentScannedProduct.nutriscore || null,
     food_item_id: catItem ? catItem.id : null
   };
 
   try {
-    const res = await fetch(`/api/meals/journal/${slot}/items`, {
+    const res = await apiFetch(`/api/meals/journal/${slot}/items`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)

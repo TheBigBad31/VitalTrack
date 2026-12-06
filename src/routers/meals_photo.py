@@ -137,13 +137,17 @@ def estimate_meal_calories(
                 }
             }
 
-    result = calorie_estimator.analyze_meal(
-        image_bytes=image_bytes,
-        mime_type=mime_type,
-        description=req.description,
-        portion_scale=scale,
-        meal_type=req.meal_type
-    )
+    try:
+        result = calorie_estimator.analyze_meal(
+            image_bytes=image_bytes,
+            mime_type=mime_type,
+            description=req.description,
+            portion_scale=scale,
+            meal_type=req.meal_type
+        )
+    except ValueError as exc:
+        _record_photo_metric(engine="none", status="error")
+        raise HTTPException(status_code=422, detail=str(exc))
     engine_used = (
         result.get("source")
         if isinstance(result, dict) and result.get("source")
