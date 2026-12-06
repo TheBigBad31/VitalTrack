@@ -359,13 +359,12 @@ def evaluate_sleep_architecture(
         d_h, r_h = deep_hours, rem_hours
         l_h = max(0.0, total_hours - (d_h + r_h))
     else:
-        # Distribution typique par défaut si les capteurs n'ont pas fourni le détail
-        d_h = total_hours * 0.20
-        r_h = total_hours * 0.22
-        l_h = total_hours * 0.58
-        warnings_list.append("Phases de sommeil estimées par distribution standard (données capteur partielles)")
+        d_h = deep_hours or 0.0
+        r_h = rem_hours or 0.0
+        l_h = light_hours or 0.0
+        warnings_list.append("Phases de sommeil partielles ou non fournies par le capteur")
         
-    a_h = awake_hours if awake_hours is not None else max(0.0, total_hours * (100.0 - efficiency_pct) / max(efficiency_pct, 1.0))
+    a_h = awake_hours if awake_hours is not None else 0.0
     
     total_effective = max(d_h + r_h + l_h, 0.01)
     deep_pct = (d_h / total_effective) * 100.0
@@ -383,7 +382,7 @@ def evaluate_sleep_architecture(
         score -= min(10.0, (total_hours - 9.5) * 5.0)
         
     # Pénalité efficacité (< 85%)
-    if efficiency_pct < 85.0:
+    if efficiency_pct is not None and efficiency_pct < 85.0:
         score -= min(25.0, (85.0 - efficiency_pct) * 1.2)
         warnings_list.append(f"Efficacité du sommeil sous le seuil optimal ({efficiency_pct:.1f}% < 85%)")
         
@@ -398,11 +397,11 @@ def evaluate_sleep_architecture(
         warnings_list.append(f"Sommeil paradoxal (REM) insuffisant ({rem_pct:.1f}% < 18%) : récupération cognitive altérée")
         
     final_score = max(0.0, min(100.0, score))
-    is_restorative = (final_score >= 70.0 and deep_pct >= 13.0 and efficiency_pct >= 80.0)
+    is_restorative = (final_score >= 70.0 and deep_pct >= 13.0 and (efficiency_pct is None or efficiency_pct >= 80.0))
     
     return SleepArchitecture(
         total_sleep_hours=round(total_hours, 2),
-        efficiency_pct=round(efficiency_pct, 1),
+        efficiency_pct=round(efficiency_pct, 1) if efficiency_pct is not None else None,
         deep_sleep_hours=round(d_h, 2),
         deep_sleep_pct=round(deep_pct, 1),
         rem_sleep_hours=round(r_h, 2),
@@ -542,14 +541,10 @@ def compute_recovery_score(
     
     # 1. HRV
     hrv_history = [b.hrv_rmssd_ms for b in clean_history if b.hrv_rmssd_ms is not None]
-    if today.hrv_rmssd_ms is not None:
-        if len(hrv_history) >= 3:
-            stats_hrv = calculate_robust_stats(hrv_history)
-            hrv_std = float(statistics.stdev(hrv_history)) if len(hrv_history) >= 2 else None
-            z_hrv = robust_z_score(today.hrv_rmssd_ms, stats_hrv.median, stats_hrv.mad, fallback_std_dev=hrv_std)
-        else:
-            # Référence absolue de repli (ex: médiane population 45ms)
-            z_hrv = (today.hrv_rmssd_ms - 45.0) / 15.0
+    if today.hrv_rmssd_ms is not None and len(hrv_history) >= 3:
+        stats_hrv = calculate_robust_stats(hrv_history)
+        hrv_std = float(statistics.stdev(hrv_history)) if len(hrv_history) >= 2 else None
+        z_hrv = robust_z_score(today.hrv_rmssd_ms, stats_hrv.median, stats_hrv.mad, fallback_std_dev=hrv_std)
         
         # Clamp Z-score entre -3.0 et +3.0
         z_hrv = max(-3.0, min(3.0, z_hrv))
@@ -561,14 +556,11 @@ def compute_recovery_score(
         
     # 2. Resting Heart Rate (RHR) : une FC basse indique une meilleure récupération parasympathique
     rhr_history = [b.resting_hr_bpm for b in clean_history if b.resting_hr_bpm is not None]
-    if today.resting_hr_bpm is not None:
-        if len(rhr_history) >= 3:
-            stats_rhr = calculate_robust_stats(rhr_history)
-            rhr_std = float(statistics.stdev(rhr_history)) if len(rhr_history) >= 2 else None
-            # Inversion : une hausse de FC de repos est un stress, donc signe négatif
-            z_rhr = -robust_z_score(today.resting_hr_bpm, stats_rhr.median, stats_rhr.mad, fallback_std_dev=rhr_std)
-        else:
-            z_rhr = -(today.resting_hr_bpm - 60.0) / 8.0
+    if today.resting_hr_bpm is not None and len(rhr_history) >= 3:
+        stats_rhr = calculate_robust_stats(rhr_history)
+        rhr_std = float(statistics.stdev(rhr_history)) if len(rhr_history) >= 2 else None
+        # Inversion : une hausse de FC de repos est un stress, donc signe négatif
+        z_rhr = -robust_z_score(today.resting_hr_bpm, stats_rhr.median, stats_rhr.mad, fallback_std_dev=rhr_std)
             
         z_rhr = max(-3.0, min(3.0, z_rhr))
         z_scores["resting_hr"] = round(z_rhr, 3)
@@ -608,8 +600,8 @@ def compute_recovery_score(
         
     if not active_weights:
         return RecoveryScoreResult(
-            score=50.0,
-            category="moderate",
+            score=None,
+            category="insufficient_data",
             hrv_contribution=None,
             rhr_contribution=None,
             sleep_contribution=None,

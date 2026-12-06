@@ -324,9 +324,6 @@ class MainActivity : AppCompatActivity() {
         updateBannerContent.addView(updateActionBtn)
         updateBannerCard.addView(updateBannerContent)
         container.addView(updateBannerCard)
-        headerLayout.addView(titleContainer)
-
-        container.addView(headerLayout)
 
         // --- 2. STATUT DE CONNEXION AVEC BADGE PULSÉ ---
         statusCard = createGlassCard().apply {
@@ -1235,10 +1232,10 @@ class MainActivity : AppCompatActivity() {
                     }
                     val json = JSONObject(bodyStr)
                     val mealName = json.optString("meal_name", json.optString("product_name", "Repas analysé"))
-                    val calories = json.optDouble("total_calories", 0.0)
-                    val protein = json.optDouble("total_protein_g", 0.0)
-                    val carbs = json.optDouble("total_carbs_g", 0.0)
-                    val fat = json.optDouble("total_fat_g", 0.0)
+                    val calories = if (json.has("total_calories_kcal")) json.optDouble("total_calories_kcal", 0.0) else json.optDouble("total_calories", 0.0)
+                    val protein = if (json.has("protein_g")) json.optDouble("protein_g", 0.0) else json.optDouble("total_protein_g", 0.0)
+                    val carbs = if (json.has("carbs_g")) json.optDouble("carbs_g", 0.0) else json.optDouble("total_carbs_g", 0.0)
+                    val fat = if (json.has("fat_g")) json.optDouble("fat_g", 0.0) else json.optDouble("total_fat_g", 0.0)
 
                     withContext(Dispatchers.Main) {
                         photoProgressLayout.visibility = View.GONE
@@ -1282,8 +1279,8 @@ class MainActivity : AppCompatActivity() {
                 val token = SecurePrefs.getDeviceToken(this@MainActivity) ?: return@launch
                 val baseUrl = resolveBaseUrl()
                 val payload = JSONObject().apply {
-                    put("name", name)
-                    put("calories_kcal", calories)
+                    put("meal_name", name)
+                    put("total_calories_kcal", calories)
                     put("protein_g", protein)
                     put("carbs_g", carbs)
                     put("fat_g", fat)

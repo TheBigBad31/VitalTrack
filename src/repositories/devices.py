@@ -102,7 +102,7 @@ class DevicesRepository(BaseRepository):
             if not dev:
                 continue
             creds = dev.get("credentials") or {}
-            if str(creds.get("withings_user_id") or creds.get("userid") or "").strip() == target:
+            if str(creds.get("withings_user_id") or creds.get("withings_userid") or creds.get("userid") or "").strip() == target:
                 return dev
         return None
 
@@ -347,7 +347,7 @@ class DevicesRepository(BaseRepository):
             # 3. Pesées récentes (10 dernières) pour le diagnostic de Sébastien
             recent_weights = []
             cursor.execute(
-                "SELECT id, date, weight_kg, body_fat_pct, muscle_mass_kg, source, measured_at, external_id FROM weights WHERE user_id = ? ORDER BY date DESC, id DESC LIMIT 10",
+                "SELECT id, date, weight_kg, body_fat_pct, muscle_mass_kg, water_pct, source, measured_at, external_id FROM weights WHERE user_id = ? ORDER BY date DESC, id DESC LIMIT 10",
                 (user_id,)
             )
             for r in cursor.fetchall():
@@ -356,9 +356,10 @@ class DevicesRepository(BaseRepository):
                 w_kg = r["weight_kg"] if isinstance(r, dict) else r[2]
                 w_fat = r["body_fat_pct"] if isinstance(r, dict) else r[3]
                 w_muscle = r["muscle_mass_kg"] if isinstance(r, dict) else r[4]
-                w_src = r["source"] if isinstance(r, dict) else r[5]
-                w_meas = r["measured_at"] if isinstance(r, dict) else r[6]
-                w_ext = r["external_id"] if isinstance(r, dict) else r[7]
+                w_water = r["water_pct"] if isinstance(r, dict) else r[5]
+                w_src = r["source"] if isinstance(r, dict) else r[6]
+                w_meas = r["measured_at"] if isinstance(r, dict) else r[7]
+                w_ext = r["external_id"] if isinstance(r, dict) else r[8]
 
                 src_label = "Santé Connect (Android)" if "connect" in str(w_src).lower() else (
                     "Withings (Cloud)" if "withing" in str(w_src).lower() else (
@@ -560,8 +561,12 @@ class DevicesRepository(BaseRepository):
                 "supported_sources": ["withings", "manual"],
                 "rendered_in_ui": True,
                 "ui_location": "Tab Corps, Carte Impédancemétrie",
-                "last_point": None,
-                "points_7d_count": 0
+                "last_point": {
+                    "date": latest_weight["date"],
+                    "value": f"{latest_weight['water_pct']}%",
+                    "source": latest_weight["source"]
+                } if latest_weight and latest_weight.get("water_pct") is not None else None,
+                "points_7d_count": weights_7d_count if (latest_weight and latest_weight.get("water_pct") is not None) else 0
             },
             {
                 "key": "bmi",
@@ -763,19 +768,20 @@ class DevicesRepository(BaseRepository):
         not_read = 0
 
         for m in metrics_definitions:
+            has_data = bool(m["last_point"] is not None or (m.get("points_7d_count") or 0) > 0)
             is_supported_by_user = any(
                 connected_devices.get(s, {}).get("connected") for s in m["supported_sources"]
-            ) or (m["last_point"] is not None)
+            ) or has_data
 
             m["read_by_connector"] = bool(is_supported_by_user)
-            m["stored_in_db"] = True
+            m["stored_in_db"] = has_data
 
-            if not m["rendered_in_ui"]:
-                m["status"] = "ingested_not_displayed"
-                ingested_not_displayed += 1
-            elif not m["read_by_connector"] and m["last_point"] is None:
+            if not has_data:
                 m["status"] = "not_read"
                 not_read += 1
+            elif not m["rendered_in_ui"]:
+                m["status"] = "ingested_not_displayed"
+                ingested_not_displayed += 1
             else:
                 m["status"] = "ingested_and_displayed"
                 ingested_and_displayed += 1

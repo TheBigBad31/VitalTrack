@@ -77,6 +77,8 @@ def get_biometrics_metrics(
     weights_by_date = {w.date.isoformat(): w.weight_kg for w in weights_list}
     # Map date -> activity
     acts_by_date = {a.date.isoformat(): a for a in activities_list}
+    # Map date -> sleep session
+    sleep_by_date = {s.date.isoformat(): s for s in sleep_sessions_list}
 
     # Agréger daily_metrics par date
     metrics_by_date: Dict[str, List] = {}
@@ -112,11 +114,18 @@ def get_biometrics_metrics(
         if max_hrv is None and act_val and act_val.hrv_ms:
             max_hrv = act_val.hrv_ms
 
+        sleep_val = sleep_by_date.get(d_str)
         bio_history.append(DailyBiometrics(
             date=date.fromisoformat(d_str),
             hrv_rmssd_ms=max_hrv,
             resting_hr_bpm=float(max_rhr) if max_rhr is not None else None,
             sleep_score=float(max_sleep) if max_sleep is not None else None,
+            sleep_duration_hours=(sleep_val.duration_minutes / 60.0) if (sleep_val and sleep_val.duration_minutes is not None) else None,
+            sleep_efficiency_pct=sleep_val.efficiency_pct if sleep_val else None,
+            deep_sleep_hours=(sleep_val.deep_minutes / 60.0) if (sleep_val and sleep_val.deep_minutes is not None) else None,
+            rem_sleep_hours=(sleep_val.rem_minutes / 60.0) if (sleep_val and sleep_val.rem_minutes is not None) else None,
+            light_sleep_hours=(sleep_val.light_minutes / 60.0) if (sleep_val and sleep_val.light_minutes is not None) else None,
+            awake_hours=(sleep_val.awake_minutes / 60.0) if (sleep_val and sleep_val.awake_minutes is not None) else None,
             spo2_pct=max_spo2,
             skin_temp_deviation_c=max_temp,
             weight_kg=w_val,
@@ -177,14 +186,14 @@ def get_biometrics_metrics(
         ]
     elif today_bio:
         recovery_data = {
-            "score": today_bio.sleep_score or 75.0,
-            "category": "good",
-            "confidence": 0.5,
-            "factors_summary": "Données initiales enregistrées.",
-            "hrv_contribution": 0.0,
-            "rhr_contribution": 0.0,
-            "sleep_contribution": 0.0,
-            "load_contribution": 0.0
+            "score": None,
+            "category": "insufficient_data",
+            "confidence": 0.0,
+            "factors_summary": "Données insuffisantes pour calculer la récupération (historique requis).",
+            "hrv_contribution": None,
+            "rhr_contribution": None,
+            "sleep_contribution": None,
+            "load_contribution": None
         }
 
     # Sommeil & Hypnogramme de la dernière session
@@ -192,7 +201,7 @@ def get_biometrics_metrics(
     sleep_analysis = None
     if latest_sleep:
         total_h = (latest_sleep.duration_minutes or 0) / 60.0
-        eff = latest_sleep.efficiency_pct or 85.0
+        eff = latest_sleep.efficiency_pct
         deep_h = (latest_sleep.deep_minutes or 0) / 60.0
         rem_h = (latest_sleep.rem_minutes or 0) / 60.0
         light_h = (latest_sleep.light_minutes or 0) / 60.0

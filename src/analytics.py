@@ -46,7 +46,7 @@ class BiometricsAnalyticsService:
     ) -> Dict[str, Any]:
         """Analyse complète du sommeil : architecture de la dernière nuit et dette cumulée."""
         total_hours = today_data.sleep_duration_hours or 0.0
-        eff = today_data.sleep_efficiency_pct or 85.0
+        eff = today_data.sleep_efficiency_pct
         
         arch = evaluate_sleep_architecture(
             total_hours=total_hours,

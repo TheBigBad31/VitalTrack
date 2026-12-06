@@ -248,9 +248,12 @@
         workout_type: "Marche & Cardio (RingConn Gen 3)"
       };
       try {
-        const res = await fetch('/api/webhooks/ringconn', {
+        const res = await fetch('/api/webhooks/ringconn?dry_run=true', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Dry-Run': 'true'
+          },
           body: JSON.stringify(payload)
         });
         if (res.ok) {
@@ -475,9 +478,12 @@
         water_pct: 56.8
       };
       try {
-        const res = await fetch('/api/webhook/health', {
+        const res = await fetch('/api/webhook/health?dry_run=true', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Dry-Run': 'true'
+          },
           body: JSON.stringify(payload)
         });
         if (res.ok) {

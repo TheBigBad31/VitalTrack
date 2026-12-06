@@ -250,11 +250,13 @@ class HealthSyncWorker(
                             timeRangeFilter = todayTimeRange
                         )
                     )
-                    var fallbackSteps = 0L
-                    for (rec in stepsResp.records) {
-                        fallbackSteps += rec.count
+                    if (stepsResp.records.isNotEmpty()) {
+                        var fallbackSteps = 0L
+                        for (rec in stepsResp.records) {
+                            fallbackSteps += rec.count
+                        }
+                        payload.put("steps", fallbackSteps)
                     }
-                    payload.put("steps", fallbackSteps)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Impossible de lire/agréger les pas depuis Health Connect", e)
@@ -279,11 +281,13 @@ class HealthSyncWorker(
                             timeRangeFilter = todayTimeRange
                         )
                     )
-                    var fallbackCal = 0.0
-                    for (rec in calResp.records) {
-                        fallbackCal += rec.energy.inKilocalories
+                    if (calResp.records.isNotEmpty()) {
+                        var fallbackCal = 0.0
+                        for (rec in calResp.records) {
+                            fallbackCal += rec.energy.inKilocalories
+                        }
+                        payload.put("active_calories_kcal", fallbackCal)
                     }
-                    payload.put("active_calories_kcal", fallbackCal)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Impossible d'agréger les calories actives depuis Health Connect", e)
@@ -500,7 +504,7 @@ class HealthSyncWorker(
                     }
 
                     // Récupérer les calories associées à la séance d'entraînement
-                    var workoutCalories = 0.0
+                    var workoutCalories: Double? = null
                     try {
                         val wCalAgg = healthConnectClient.aggregate(
                             AggregateRequest(
@@ -513,11 +517,13 @@ class HealthSyncWorker(
                         )
                         val totalCal = wCalAgg[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
                         val activeCal = wCalAgg[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories
-                        workoutCalories = totalCal ?: activeCal ?: 0.0
+                        workoutCalories = totalCal ?: activeCal
                     } catch (ce: Exception) {
                         Log.d(TAG, "Impossible d'agréger les calories pour la séance ${ex.metadata.id}", ce)
                     }
-                    wObj.put("calories_kcal", workoutCalories)
+                    if (workoutCalories != null) {
+                        wObj.put("calories_kcal", workoutCalories)
+                    }
                     val originPkg = ex.metadata.dataOrigin.packageName
                     if (originPkg.isNotBlank()) {
                         wObj.put("data_origin", originPkg)
@@ -597,10 +603,7 @@ class HealthSyncWorker(
                     )
                 )
                 skinTempResp.records.lastOrNull()?.let { lastTemp ->
-                    val tempC = lastTemp.baseline?.inCelsius ?: run {
-                        val firstDelta = lastTemp.deltas.lastOrNull()?.delta?.inCelsius
-                        if (firstDelta != null) 36.5 + firstDelta else null
-                    }
+                    val tempC = lastTemp.baseline?.inCelsius
                     if (tempC != null) {
                         payload.put("skin_temperature_c", tempC)
                         payload.put("skin_temperature", tempC)
