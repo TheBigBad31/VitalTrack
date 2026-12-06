@@ -396,6 +396,7 @@ def test_android_bridge_photo_meal_estimation_and_journal_save(client):
         "/api/meals/estimate",
         json={
             "photo_data_url": photo_data_url,
+            "description": "150g blanc de poulet, 180g riz basmati",
             "meal_type": "lunch",
             "portion_scale": 1.0
         },

@@ -22,8 +22,10 @@ def test_analyze_meal_raises_without_gemini_or_description():
 def test_estimate_from_description_raises_on_unknown_food():
     estimator = PhotoCalorieEstimator()
     with patch.object(estimator, "lookup_ingredient", return_value=None):
-        with pytest.raises(ValueError):
-            estimator.estimate_from_description("aliment_completement_inconnu_xyz")
+        res = estimator.estimate_from_description("aliment_completement_inconnu_xyz")
+    assert res["items"] == []
+    assert res["total_calories_kcal"] == 0.0
+    assert "Aliment_completement_inconnu_xyz" in res["unrecognized_items"]
 
 
 def test_fetch_openfoodfacts_barcode_with_kcal_present():
@@ -39,17 +41,17 @@ def test_fetch_openfoodfacts_barcode_with_kcal_present():
                 "energy-kcal_100g": 62.0,
                 "proteins_100g": 4.5,
                 "carbohydrates_100g": 5.0,
+                "fat_g": 2.5,
                 "fat_100g": 2.5,
                 "fiber_100g": 0.0,
             },
         },
     }
     mock_resp = MagicMock()
-    mock_resp.read.return_value = json.dumps(fake_payload).encode("utf-8")
-    mock_resp.__enter__.return_value = mock_resp
-    mock_resp.__exit__.return_value = False
+    mock_resp.raise_for_status.return_value = None
+    mock_resp.json.return_value = fake_payload
 
-    with patch("urllib.request.urlopen", return_value=mock_resp):
+    with patch("src.vision_nutrition._HTTP_CLIENT.get", return_value=mock_resp):
         res = estimator.fetch_openfoodfacts_barcode("3017620422003")
 
     assert res is not None

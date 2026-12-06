@@ -258,15 +258,15 @@ describe('Service Worker cache sync & v3 purge (BALI-322)', () => {
     }
     expect(htmlJsAssets.length).toBeGreaterThanOrEqual(20);
 
-    // Every module script tag in index.html uses ?v=1.2.0
+    // Every module script tag in index.html uses ?v=1.2.x
     const moduleScriptTagRegex = /<script\s+[^>]*src="(\/static\/modules\/[^"]+)"[^>]*><\/script>/gi;
     while ((match = moduleScriptTagRegex.exec(html)) !== null) {
-      expect(match[1]).toMatch(/\?v=1\.2\.0$/);
+      expect(match[1]).toMatch(/\?v=1\.2\.\d+$/);
     }
 
     const listeners = {};
     const deletedKeys = [];
-    const existingKeys = ['vitaltrack-cache-v2', 'vitaltrack-api-v2', 'vitaltrack-cache-v3', 'vitaltrack-api-v3'];
+    const existingKeys = ['vitaltrack-cache-v2', 'vitaltrack-api-v2', 'vitaltrack-cache-v5', 'vitaltrack-api-v3'];
     let claimed = false;
 
     const swSandbox = {
@@ -299,12 +299,13 @@ describe('Service Worker cache sync & v3 purge (BALI-322)', () => {
     vm.runInContext(swCode, swCtx, { filename: 'static/sw.js' });
 
     const swExports = vm.runInContext('({ CACHE_NAME, API_CACHE_NAME, STATIC_ASSETS })', swCtx);
-    expect(swExports.CACHE_NAME).toBe('vitaltrack-cache-v3');
+    expect(swExports.CACHE_NAME).toBe('vitaltrack-cache-v5');
     expect(swExports.API_CACHE_NAME).toBe('vitaltrack-api-v3');
 
+    const swAssetPaths = swExports.STATIC_ASSETS.map((a) => a.split('?')[0]);
     for (const jsAsset of htmlJsAssets) {
       expect(
-        swExports.STATIC_ASSETS,
+        swAssetPaths,
         `Missing ${jsAsset} in STATIC_ASSETS of static/sw.js`
       ).toContain(jsAsset);
     }

@@ -511,15 +511,15 @@ def calculate_tdee(
 
 
 def calculate_dynamic_tdee_target(
-    bmr_kcal: float,
+    bmr_kcal: Optional[float],
     steps: int = 0,
     workout_calories_kcal: float = 0.0,
     goal_delta: float = 0.0,
     min_calories: float = 1200.0,
-    weight_kg: float = 80.0,
+    weight_kg: Optional[float] = 80.0,
     target_steps: int = 0,
     activity_level: str = "moderately_active",
-) -> Dict[str, float]:
+) -> Dict[str, Optional[float]]:
     """Calcule le budget calorique et de macronutriments dynamique ajusté au profil, aux pas et séances.
 
     Formule de budget :
@@ -540,12 +540,31 @@ def calculate_dynamic_tdee_target(
     }
     act_key = str(activity_level or "moderately_active").strip().lower()
     neat_factor = neat_factors.get(act_key, 0.20)
-    base_neat_kcal = round(bmr_kcal * neat_factor, 1)
 
     eff_weight = float(weight_kg) if (weight_kg is not None and float(weight_kg) > 0) else 80.0
     effective_steps = max(max(0, int(steps or 0)), max(0, int(target_steps or 0)))
     neat_steps_kcal = round(effective_steps * 0.0005 * eff_weight, 1)
     workout_cals = round(max(0.0, float(workout_calories_kcal or 0.0)), 1)
+
+    if bmr_kcal is None:
+        return {
+            "bmr_kcal": None,
+            "base_neat_kcal": None,
+            "neat_steps_kcal": neat_steps_kcal,
+            "effective_steps": effective_steps,
+            "weight_kg": round(eff_weight, 1),
+            "activity_level": act_key,
+            "workout_calories_kcal": workout_cals,
+            "dynamic_tdee": None,
+            "base_target_calories_intake": None,
+            "goal_delta": round(goal_delta, 1),
+            "target_calories_intake": None,
+            "daily_carbs_target_g": None,
+            "daily_protein_target_g": None,
+            "daily_fat_target_g": None,
+        }
+
+    base_neat_kcal = round(bmr_kcal * neat_factor, 1)
 
     dynamic_tdee = round(bmr_kcal + base_neat_kcal + neat_steps_kcal + workout_cals, 1)
     base_target = round(max(min_calories, bmr_kcal + base_neat_kcal + neat_steps_kcal + goal_delta), 1)

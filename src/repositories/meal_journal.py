@@ -416,6 +416,10 @@ class MealJournalRepository(BaseRepository):
                         fat_g = ?, fiber_g = ?, items_json = ?
                     WHERE id = ?
                 """, (cal, prot, carbs, fat, fiber, items_json, existing["id"]))
+                cursor.execute("""
+                    DELETE FROM meals
+                    WHERE user_id = ? AND date = ? AND meal_type = ? AND id != ?
+                """, (user_id, date_str, meal_type, existing["id"]))
             else:
                 cursor.execute("""
                     INSERT INTO meals (

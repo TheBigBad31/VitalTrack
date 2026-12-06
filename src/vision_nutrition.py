@@ -18,6 +18,10 @@ from urllib.parse import quote
 
 import httpx
 
+
+class GeminiVisionUnavailableError(RuntimeError):
+    """Levée lorsque l'analyse photo Gemini Vision est indisponible ou en échec sans description manuelle."""
+
 from src.models import FoodItem, MealType
 from src.nutrition_benefits import (
     NUTRITION_BENEFITS_REFERENTIAL,
@@ -195,7 +199,7 @@ class PhotoCalorieEstimator:
                 "fiber_g": round(float(nutriments.get("fiber_100g", 0.0) or 0.0), 1),
                 "photo_url": prod.get("image_front_url") or prod.get("image_url") or None,
             }
-        except (URLError, TimeoutError, ValueError, KeyError, Exception) as exc:
+        except (httpx.HTTPError, TimeoutError, ValueError, KeyError, Exception) as exc:
             logger.debug(f"OpenFoodFacts barcode lookup failed for '{clean_code}': {exc}")
             return None
 
@@ -228,6 +232,7 @@ class PhotoCalorieEstimator:
         """Décompose une description textuelle d'assiette et calcule les nutriments."""
         portion_scale = max(0.5, min(2.0, portion_scale))
         items: List[FoodItem] = []
+        unrecognized_items: List[str] = []
 
         # Découpe des items par virgule, 'et', '+' ou saut de ligne
         raw_parts = re.split(r"[,+\n]|\bet\b|\band\b", description, flags=re.IGNORECASE)
@@ -268,11 +273,17 @@ class PhotoCalorieEstimator:
                     fiber_g=fiber,
                     confidence_score=confidence
                 ))
+            else:
+                unrecognized_label = clean_name.capitalize() if clean_name else part
+                unrecognized_items.append(unrecognized_label)
 
-        if not items:
-            raise ValueError("Aucun aliment reconnu dans la description fournie.")
-
-        return self._format_analysis_result(items, portion_scale, source="local_database", meal_type=meal_type)
+        return self._format_analysis_result(
+            items,
+            portion_scale,
+            source="local_database",
+            meal_type=meal_type,
+            unrecognized_items=unrecognized_items,
+        )
 
     def estimate_from_gemini_vision(
         self,
@@ -378,36 +389,44 @@ class PhotoCalorieEstimator:
         portion_scale = max(0.5, min(2.0, portion_scale))
 
         # 1. Tentative Gemini Vision si image fournie et clé configurée
-        if image_bytes and self.has_gemini_api:
-            vision_result = self.estimate_from_gemini_vision(
-                image_data=image_bytes,
-                mime_type=mime_type,
-                user_notes=description,
+        if image_bytes:
+            if self.has_gemini_api:
+                vision_result = self.estimate_from_gemini_vision(
+                    image_data=image_bytes,
+                    mime_type=mime_type,
+                    user_notes=description,
+                    portion_scale=portion_scale,
+                    meal_type=meal_type
+                )
+                if vision_result:
+                    return vision_result
+            if description and description.strip():
+                return self.estimate_from_description(
+                    description=description,
+                    portion_scale=portion_scale,
+                    meal_type=meal_type
+                )
+            raise GeminiVisionUnavailableError(
+                "Analyse photo Gemini Vision indisponible. Veuillez réessayer ou saisir une description manuelle."
+            )
+
+        # 2. Analyse par description textuelle (sans fallback repas démo)
+        if description and description.strip():
+            return self.estimate_from_description(
+                description=description,
                 portion_scale=portion_scale,
                 meal_type=meal_type
             )
-            if vision_result:
-                return vision_result
 
-        # 2. Fallback Base locale & OpenFoodFacts uniquement si une description est fournie
-        effective_desc = (description or "").strip()
-        if not effective_desc:
-            raise ValueError(
-                "Impossible d'analyser le repas : l'analyse photo Gemini est indisponible et aucune description textuelle n'a été fournie."
-            )
-
-        return self.estimate_from_description(
-            description=effective_desc,
-            portion_scale=portion_scale,
-            meal_type=meal_type
-        )
+        raise ValueError("Aucune image, description ou code-barres fourni.")
 
     def _format_analysis_result(
         self,
         items: List[FoodItem],
         portion_scale: float,
         source: str,
-        meal_type: MealType
+        meal_type: MealType,
+        unrecognized_items: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Agrège les items et calcule les totaux et pourcentages de macros."""
         total_cal = round(sum(i.calories_kcal for i in items), 1)
@@ -432,7 +451,7 @@ class PhotoCalorieEstimator:
 
         avg_confidence = round(
             sum((i.confidence_score or 0.8) for i in items) / len(items), 2
-        ) if items else 0.8
+        ) if items else 0.0
 
         # Conseil nutritionnel automatique & référentiel NutritionScore (EFSA/ANSES)
         advice = self._generate_nutrition_advice(total_prot, total_carbs, total_fat, total_fiber, meal_type)
@@ -470,6 +489,7 @@ class PhotoCalorieEstimator:
                 "fiber_g": total_fiber,
             },
             "items": items,
+            "unrecognized_items": unrecognized_items or [],
             "confidence_score": avg_confidence,
             "dietary_advice": advice,
             "nutritional_quality": nutritional_quality,

@@ -1,5 +1,6 @@
 """Calcul des moyennes historiques par type de repas et recommandations pondérées pour les prochains repas."""
 
+import json
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from src.domain.nutrition import resolve_nutrition_goals
@@ -13,6 +14,38 @@ DEFAULT_MEAL_SHARES: Dict[str, float] = {
     "snack": 0.10,
     "dinner": 0.30,
 }
+
+
+def _resolve_meal_shares(meal_distribution: Optional[Any]) -> Dict[str, float]:
+    """Résout les parts caloriques par repas depuis `user_profile.meal_distribution`, ou `DEFAULT_MEAL_SHARES`."""
+    if not meal_distribution:
+        return dict(DEFAULT_MEAL_SHARES)
+    parsed = meal_distribution
+    if isinstance(parsed, str):
+        try:
+            parsed = json.loads(parsed)
+        except (ValueError, TypeError):
+            return dict(DEFAULT_MEAL_SHARES)
+    if not isinstance(parsed, dict):
+        return dict(DEFAULT_MEAL_SHARES)
+
+    raw_shares: Dict[str, float] = {}
+    for mt in MEAL_TYPES:
+        val = parsed.get(mt)
+        if val is not None:
+            try:
+                num = float(val)
+                if num > 0:
+                    raw_shares[mt] = num
+            except (ValueError, TypeError):
+                pass
+    if not raw_shares:
+        return dict(DEFAULT_MEAL_SHARES)
+
+    total = sum(raw_shares.values())
+    if total <= 0:
+        return dict(DEFAULT_MEAL_SHARES)
+    return {mt: raw_shares.get(mt, 0.0) / total for mt in MEAL_TYPES}
 
 DEFAULT_FIBER_TARGET_G = 25.0
 RANGE_TOLERANCE = 0.10
@@ -315,23 +348,17 @@ def compute_weighted_meal_recommendations(
     historical_meals: Optional[List[Dict[str, Any]]] = None,
     meal_shares: Optional[Dict[str, float]] = None,
     user_profile: Optional[Any] = None,
+    meal_distribution: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Calcule les nutriments restants et les fourchettes conseillées pondérées pour les repas non remplis."""
-    effective_shares = dict(DEFAULT_MEAL_SHARES)
-    raw_dist = meal_shares
+    raw_dist = meal_distribution if meal_distribution is not None else meal_shares
     if raw_dist is None and user_profile is not None:
         raw_dist = (
             getattr(user_profile, "meal_distribution", None)
             if not isinstance(user_profile, dict)
             else user_profile.get("meal_distribution")
         )
-    if isinstance(raw_dist, dict):
-        for mt_key, share_val in raw_dist.items():
-            if share_val is not None:
-                try:
-                    effective_shares[mt_key] = float(share_val)
-                except (ValueError, TypeError):
-                    pass
+    effective_shares = _resolve_meal_shares(raw_dist)
     consumed = {
         "calories": float(day_summary.get("total_calories", 0.0) or 0.0),
         "protein_g": float(day_summary.get("total_protein_g", 0.0) or 0.0),
@@ -378,7 +405,7 @@ def compute_weighted_meal_recommendations(
             if avg_val > 0.0:
                 weights[mt] = avg_val
             else:
-                weights[mt] = effective_shares.get(mt, 0.25) * max(targets[k], 1.0)
+                weights[mt] = effective_shares.get(mt, DEFAULT_MEAL_SHARES.get(mt, 0.25)) * max(targets[k], 1.0)
 
         total_weight = sum(weights.values())
         for mt in unfilled_meals:

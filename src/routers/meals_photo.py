@@ -15,7 +15,7 @@ from src.dependencies import get_calorie_estimator, get_current_user
 from src.models import FoodItem, MealType
 from src.otel import record_photo_analysis_metric
 from src.rate_limit import rate_limit_photo_analysis
-from src.vision_nutrition import PhotoCalorieEstimator
+from src.vision_nutrition import GeminiVisionUnavailableError, PhotoCalorieEstimator
 
 logger = logging.getLogger("vitaltrack.meals")
 
@@ -137,6 +137,12 @@ def estimate_meal_calories(
                 }
             }
 
+    if not image_bytes and not (req.description and req.description.strip()) and not req.barcode:
+        raise HTTPException(
+            status_code=422,
+            detail="Veuillez fournir une photo, une description ou un code-barres.",
+        )
+
     try:
         result = calorie_estimator.analyze_meal(
             image_bytes=image_bytes,
@@ -145,9 +151,12 @@ def estimate_meal_calories(
             portion_scale=scale,
             meal_type=req.meal_type
         )
+    except GeminiVisionUnavailableError as exc:
+        _record_photo_metric(engine="gemini_vision", status="error")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         _record_photo_metric(engine="none", status="error")
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     engine_used = (
         result.get("source")
         if isinstance(result, dict) and result.get("source")

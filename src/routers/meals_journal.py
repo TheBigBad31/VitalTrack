@@ -231,6 +231,7 @@ def get_meals_journal(
         targets=targets,
         meal_averages=meal_averages,
         historical_meals=historical_meals,
+        meal_distribution=user_profile.get("meal_distribution"),
     )
 
     return {
