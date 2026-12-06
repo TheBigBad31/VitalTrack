@@ -3,7 +3,7 @@
 import json
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from src.auth import (
@@ -101,7 +101,7 @@ class UsersRepository(BaseRepository):
 
             cursor.execute("""
                 INSERT INTO user_profile (user_id, name, gender, age, height_cm, target_weight_kg, goal_profile_id, target_steps, target_calories_intake, protein_target_per_kg, daily_protein_target_g, daily_carbs_target_g, daily_fat_target_g, daily_water_target_ml, goal_type, activity_level, preferred_ring, preferred_scale, is_demo_profile, google_email, google_name, google_picture, google_sub, updated_at)
-                VALUES (?, ?, 'male', 35, 178.0, 77.0, 'weight_loss', 10000, 2000.0, 1.8, NULL, NULL, NULL, 2000.0, 'weight_loss', 'moderately_active', 'ringconn', 'withings', 0, ?, ?, ?, ?, ?)
+                VALUES (?, ?, 'male', NULL, NULL, NULL, 'weight_loss', 10000, 2000.0, 1.8, NULL, NULL, NULL, 2000.0, 'weight_loss', 'moderately_active', 'ringconn', 'withings', 0, ?, ?, ?, ?, ?)
             """, (user_dict["id"], user_dict["name"] or "Utilisateur", user_dict["email"], user_dict["name"], user_dict["picture"], google_sub, now_str))
             conn.commit()
 
@@ -144,7 +144,7 @@ class UsersRepository(BaseRepository):
                 default_profile_name = os.getenv("DEFAULT_USER_NAME", "Utilisateur").strip() or "Utilisateur"
                 cursor.execute("""
                     INSERT INTO user_profile (user_id, name, gender, age, height_cm, target_weight_kg, goal_profile_id, target_steps, target_calories_intake, protein_target_per_kg, daily_protein_target_g, daily_carbs_target_g, daily_fat_target_g, daily_water_target_ml, goal_type, activity_level, birth_date, current_weight_kg, meal_distribution, preferred_ring, preferred_scale, is_demo_profile, updated_at)
-                    VALUES (?, ?, 'male', 35, 178.0, 77.0, 'weight_loss', 10000, 2000.0, 1.8, NULL, NULL, NULL, 2000.0, 'weight_loss', 'moderately_active', NULL, 79.5, NULL, 'ringconn', 'withings', 0, ?)
+                    VALUES (?, ?, 'male', NULL, NULL, NULL, 'weight_loss', 10000, 2000.0, 1.8, NULL, NULL, NULL, 2000.0, 'weight_loss', 'moderately_active', NULL, NULL, NULL, 'ringconn', 'withings', 0, ?)
                 """, (user_id, default_profile_name, now_str))
                 conn.commit()
                 cursor.execute("SELECT * FROM user_profile WHERE user_id = ? ORDER BY id ASC LIMIT 1", (user_id,))
@@ -159,6 +159,15 @@ class UsersRepository(BaseRepository):
                 prof["nutrition_goals_config"] = None
         elif raw_cfg == "":
             prof["nutrition_goals_config"] = None
+
+        if prof.get("age") is None and prof.get("birth_date"):
+            try:
+                bdate = date.fromisoformat(str(prof["birth_date"])[:10])
+                today = date.today()
+                prof["age"] = today.year - bdate.year - ((today.month, today.day) < (bdate.month, bdate.day))
+            except Exception:
+                pass
+
         return prof
 
     def update_user_profile(self, data: Dict[str, Any], user_id: int = 1) -> Dict[str, Any]:
@@ -178,10 +187,13 @@ class UsersRepository(BaseRepository):
             return current.get(key, default)
 
         name = _val("name", os.getenv("DEFAULT_USER_NAME", "Utilisateur").strip() or "Utilisateur")
-        gender = _val("gender", "male")
-        age = int(_val("age", 35))
-        height_cm = float(_val("height_cm", 178.0))
-        target_weight = float(_val("target_weight_kg", 77.0))
+        gender = _nullable_val("gender", None)
+        raw_age = _nullable_val("age", None)
+        age = int(raw_age) if raw_age is not None else None
+        raw_height = _nullable_val("height_cm", None)
+        height_cm = float(raw_height) if raw_height is not None else None
+        raw_target_weight = _nullable_val("target_weight_kg", None)
+        target_weight = float(raw_target_weight) if raw_target_weight is not None else None
         goal_id = _val("goal_profile_id", "weight_loss")
         steps = int(_val("target_steps", 10000))
         cal_intake = float(_val("target_calories_intake", 2000.0))
@@ -218,6 +230,9 @@ class UsersRepository(BaseRepository):
         if isinstance(nutrition_goals_config, (dict, list)):
             nutrition_goals_config = json.dumps(nutrition_goals_config)
         is_demo_profile = 1 if _val("is_demo_profile", 0) else 0
+        user_timezone = _val("timezone", "Europe/Paris")
+        raw_sleep = _val("target_sleep_hours", 8.0)
+        target_sleep_hours = float(raw_sleep) if raw_sleep is not None else 8.0
 
         with self.get_connection(user_id=user_id) as conn:
             cursor = conn.cursor()
@@ -232,6 +247,8 @@ class UsersRepository(BaseRepository):
                     birth_date = ?, current_weight_kg = ?, meal_distribution = ?,
                     nutrition_goals_config = ?,
                     is_demo_profile = ?,
+                    timezone = ?,
+                    target_sleep_hours = ?,
                     updated_at = ?
                 WHERE user_id = ?
             """, (
@@ -239,7 +256,7 @@ class UsersRepository(BaseRepository):
                 prot, ring, scale, google_email, google_name, google_picture, google_sub,
                 daily_protein, daily_carbs, daily_fat, daily_water, goal_type, activity_level,
                 birth_date, current_weight, meal_distribution, nutrition_goals_config,
-                is_demo_profile, now_str, user_id
+                is_demo_profile, user_timezone, target_sleep_hours, now_str, user_id
             ))
             conn.commit()
 

@@ -94,7 +94,7 @@ async def get_dashboard_data(
     effective_weight_kg = (
         latest_weight.weight_kg
         if latest_weight
-        else (profile.get("current_weight_kg") or profile.get("target_weight_kg") or 79.5)
+        else (profile.get("current_weight_kg") or profile.get("target_weight_kg"))
     )
 
     weight_7d_change = 0.0
@@ -108,16 +108,24 @@ async def get_dashboard_data(
     today_metric = today_metrics[0] if today_metrics else None
 
     daily_nutrition = nutrition_engine.get_daily_nutrition_summary(today, user_id=user_id, meals=meals)
-    energy_balance = nutrition_engine.calculate_daily_energy_balance(
-        target_date=today,
-        user_weight_kg=effective_weight_kg,
-        user_height_cm=profile.get("height_cm", 178.0),
-        user_age=profile.get("age", 35),
-        gender=profile.get("gender", "male"),
-        user_id=user_id,
-        meals=meals,
-        activities=activities,
-    )
+    if effective_weight_kg and profile.get("height_cm") and profile.get("age"):
+        energy_balance = nutrition_engine.calculate_daily_energy_balance(
+            target_date=today,
+            user_weight_kg=effective_weight_kg,
+            user_height_cm=profile["height_cm"],
+            user_age=profile["age"],
+            gender=profile.get("gender") or "male",
+            user_id=user_id,
+            meals=meals,
+            activities=activities,
+        )
+    else:
+        energy_balance = {
+            "bmr_kcal": None,
+            "tdee_kcal": None,
+            "calories_in_kcal": daily_nutrition.get("total_calories_kcal", 0.0),
+            "balance_kcal": None,
+        }
     today_workouts = [
         w for w in (user_workouts or [])
         if _workout_local_date(w.start_time, user_tz) == today

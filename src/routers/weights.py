@@ -30,6 +30,7 @@ class WeightInput(BaseModel):
     weight_kg: float = Field(..., gt=20.0, lt=350.0, description="Poids en kg")
     body_fat_pct: Optional[float] = Field(None, ge=3.0, le=60.0, description="% masse grasse")
     muscle_mass_kg: Optional[float] = Field(None, ge=10.0, le=150.0, description="Masse musculaire en kg")
+    bone_mass_kg: Optional[float] = Field(None, ge=0.5, le=15.0, description="Masse osseuse en kg")
     water_pct: Optional[float] = Field(None, ge=30.0, le=80.0, description="% eau")
     bmi: Optional[float] = Field(None, ge=10.0, le=70.0, description="IMC")
     notes: Optional[str] = None
@@ -68,14 +69,16 @@ def create_weight(
     bmi_val = entry_in.bmi
     if bmi_val is None and entry_in.weight_kg > 0:
         profile = db.get_user_profile(user_id=current_user.id)
-        height_m = float(profile.get("height_cm", 178.0) or 178.0) / 100.0
-        bmi_val = round(entry_in.weight_kg / (height_m ** 2), 1)
+        if profile.get("height_cm"):
+            height_m = float(profile["height_cm"]) / 100.0
+            bmi_val = round(entry_in.weight_kg / (height_m ** 2), 1)
 
     entry = WeightEntry(
         date=target_date,
         weight_kg=entry_in.weight_kg,
         body_fat_pct=entry_in.body_fat_pct,
         muscle_mass_kg=entry_in.muscle_mass_kg,
+        bone_mass_kg=entry_in.bone_mass_kg,
         water_pct=entry_in.water_pct,
         bmi=bmi_val,
         source=entry_in.source,
@@ -99,14 +102,16 @@ def update_weight(
     bmi_val = entry_in.bmi
     if bmi_val is None and entry_in.weight_kg > 0:
         profile = db.get_user_profile(user_id=current_user.id)
-        height_m = float(profile.get("height_cm", 178.0) or 178.0) / 100.0
-        bmi_val = round(entry_in.weight_kg / (height_m ** 2), 1)
+        if profile.get("height_cm"):
+            height_m = float(profile["height_cm"]) / 100.0
+            bmi_val = round(entry_in.weight_kg / (height_m ** 2), 1)
 
     entry = WeightEntry(
         date=target_date,
         weight_kg=entry_in.weight_kg,
         body_fat_pct=entry_in.body_fat_pct,
         muscle_mass_kg=entry_in.muscle_mass_kg,
+        bone_mass_kg=entry_in.bone_mass_kg,
         water_pct=entry_in.water_pct,
         bmi=bmi_val,
         source=entry_in.source,

@@ -1018,16 +1018,27 @@ class Database:
 
     def import_full_backup(self, data: Dict[str, Any], overwrite: bool = False, user_id: int = 1) -> Dict[str, Any]:
         """Restaure ou synchronise des données de sauvegarde JSON pour user_id."""
-        imported_counts = {"weights": 0, "activities": 0, "meals": 0, "devices": 0}
+        imported_counts = {
+            "weights": 0, "activities": 0, "meals": 0, "devices": 0,
+            "saved_meals": 0, "daily_metrics": 0, "workouts": 0,
+            "sleep_sessions": 0, "hydration_logs": 0, "consents": 0,
+        }
 
         if overwrite:
-            with self.get_connection() as conn:
+            with self.get_connection(user_id=user_id) as conn:
                 cursor = conn.cursor()
                 cursor.execute("DELETE FROM weights WHERE user_id = ?", (user_id,))
                 cursor.execute("DELETE FROM activities WHERE user_id = ?", (user_id,))
                 cursor.execute("DELETE FROM meals WHERE user_id = ?", (user_id,))
                 cursor.execute("DELETE FROM meal_log_items WHERE meal_log_id IN (SELECT id FROM meal_logs WHERE user_id = ?)", (user_id,))
                 cursor.execute("DELETE FROM meal_logs WHERE user_id = ?", (user_id,))
+                cursor.execute("DELETE FROM saved_meals WHERE user_id = ?", (user_id,))
+                cursor.execute("DELETE FROM daily_metrics WHERE user_id = ?", (user_id,))
+                cursor.execute("DELETE FROM workouts WHERE user_id = ?", (user_id,))
+                cursor.execute("DELETE FROM sleep_stages WHERE sleep_session_id IN (SELECT id FROM sleep_sessions WHERE user_id = ?)", (user_id,))
+                cursor.execute("DELETE FROM sleep_sessions WHERE user_id = ?", (user_id,))
+                cursor.execute("DELETE FROM hydration_logs WHERE user_id = ?", (user_id,))
+                cursor.execute("DELETE FROM user_consents WHERE user_id = ?", (user_id,))
                 conn.commit()
 
         if "profile" in data and isinstance(data["profile"], dict):
@@ -1058,6 +1069,7 @@ class Database:
                 weight_kg=float(w["weight_kg"]),
                 body_fat_pct=float(w["body_fat_pct"]) if w.get("body_fat_pct") is not None else None,
                 muscle_mass_kg=float(w["muscle_mass_kg"]) if w.get("muscle_mass_kg") is not None else None,
+                bone_mass_kg=float(w["bone_mass_kg"]) if w.get("bone_mass_kg") is not None else None,
                 water_pct=float(w["water_pct"]) if w.get("water_pct") is not None else None,
                 bmi=float(w["bmi"]) if w.get("bmi") is not None else None,
                 trend_7d_kg=float(w["trend_7d_kg"]) if w.get("trend_7d_kg") is not None else None,
@@ -1106,6 +1118,118 @@ class Database:
             )
             self.insert_meal(meal, user_id=user_id)
             imported_counts["meals"] += 1
+
+        now_str = datetime.now(timezone.utc).isoformat()
+        with self.get_connection(user_id=user_id) as conn:
+            cursor = conn.cursor()
+
+            def _table_cols(tbl: str) -> set:
+                if self.is_postgres:
+                    cursor.execute(
+                        "SELECT column_name FROM information_schema.columns WHERE table_name = ?",
+                        (tbl,),
+                    )
+                    return {r["column_name"] for r in cursor.fetchall()}
+                cursor.execute(f"PRAGMA table_info({tbl})")
+                return {r["name"] for r in cursor.fetchall()}
+
+            def _insert_dynamic(tbl: str, row_data: Dict[str, Any]) -> Optional[int]:
+                cols = _table_cols(tbl)
+                filtered = {k: v for k, v in row_data.items() if k in cols and k != "id"}
+                if not filtered:
+                    return None
+                col_names = ", ".join(filtered.keys())
+                placeholders = ", ".join(["?"] * len(filtered))
+                sql = f"INSERT INTO {tbl} ({col_names}) VALUES ({placeholders})"
+                if self.is_postgres:
+                    sql += " RETURNING id"
+                cursor.execute(sql, tuple(filtered.values()))
+                if self.is_postgres:
+                    res = cursor.fetchone()
+                    return res["id"] if res else None
+                return cursor.lastrowid
+
+            for sm in data.get("saved_meals", []):
+                row_sm = dict(sm)
+                row_sm["user_id"] = user_id
+                row_sm.setdefault("items_json", json.dumps(sm.get("items", [])))
+                row_sm.setdefault("calories", sm.get("calories_kcal", sm.get("total_calories_kcal", 0.0)))
+                row_sm.setdefault("created_at", now_str)
+                row_sm.setdefault("updated_at", now_str)
+                _insert_dynamic("saved_meals", row_sm)
+                imported_counts["saved_meals"] += 1
+
+            for dm in data.get("daily_metrics", []):
+                if not dm.get("date"):
+                    continue
+                row_dm = dict(dm)
+                row_dm["user_id"] = user_id
+                row_dm["date"] = str(dm["date"])[:10]
+                row_dm.setdefault("source", "backup")
+                row_dm.setdefault("created_at", now_str)
+                row_dm.setdefault("updated_at", now_str)
+                _insert_dynamic("daily_metrics", row_dm)
+                imported_counts["daily_metrics"] += 1
+
+            for wk in data.get("workouts", []):
+                if not wk.get("start_time"):
+                    continue
+                row_wk = dict(wk)
+                row_wk["user_id"] = user_id
+                row_wk.setdefault("workout_type", wk.get("activity_type", "other"))
+                row_wk.setdefault("end_time", wk["start_time"])
+                row_wk.setdefault("source", "backup")
+                row_wk.setdefault("created_at", now_str)
+                row_wk.setdefault("updated_at", now_str)
+                _insert_dynamic("workouts", row_wk)
+                imported_counts["workouts"] += 1
+
+            for ss in data.get("sleep_sessions", []):
+                if not ss.get("date"):
+                    continue
+                row_ss = dict(ss)
+                row_ss["user_id"] = user_id
+                row_ss["date"] = str(ss["date"])[:10]
+                row_ss.setdefault("start_time", f"{row_ss['date']}T00:00:00Z")
+                row_ss.setdefault("end_time", f"{row_ss['date']}T08:00:00Z")
+                row_ss.setdefault("source", "backup")
+                row_ss.setdefault("created_at", now_str)
+                row_ss.setdefault("updated_at", now_str)
+                sess_id = _insert_dynamic("sleep_sessions", row_ss)
+                if sess_id:
+                    for st in ss.get("stages", []):
+                        row_st = dict(st)
+                        row_st["sleep_session_id"] = sess_id
+                        row_st.setdefault("duration_seconds", st.get("duration_sec", 0))
+                        _insert_dynamic("sleep_stages", row_st)
+                imported_counts["sleep_sessions"] += 1
+
+            for hl in data.get("hydration_logs", []):
+                if not hl.get("timestamp"):
+                    continue
+                row_hl = dict(hl)
+                row_hl["user_id"] = user_id
+                row_hl.setdefault("date", str(hl["timestamp"])[:10])
+                row_hl.setdefault("volume_ml", hl.get("amount_ml", 0.0))
+                row_hl.setdefault("drink_type", "water")
+                row_hl.setdefault("source", "backup")
+                row_hl.setdefault("created_at", now_str)
+                row_hl.setdefault("updated_at", now_str)
+                _insert_dynamic("hydration_logs", row_hl)
+                imported_counts["hydration_logs"] += 1
+
+            for uc in data.get("consents", []):
+                if not uc.get("consent_type") and not uc.get("category"):
+                    continue
+                row_uc = dict(uc)
+                row_uc["user_id"] = user_id
+                row_uc.setdefault("category", uc.get("consent_type", "general"))
+                row_uc["granted"] = 1 if uc.get("granted") else 0
+                row_uc.setdefault("updated_at", now_str)
+                _insert_dynamic("user_consents", row_uc)
+                imported_counts["consents"] += 1
+
+            conn.commit()
 
         return {
             "status": "success",
