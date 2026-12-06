@@ -59,6 +59,7 @@ class WeightsRepository(BaseRepository):
                         weight_kg=existing["weight_kg"],
                         body_fat_pct=existing["body_fat_pct"],
                         muscle_mass_kg=existing["muscle_mass_kg"],
+                        bone_mass_kg=existing.get("bone_mass_kg"),
                         water_pct=existing["water_pct"],
                         bmi=existing["bmi"],
                         trend_7d_kg=existing["trend_7d_kg"],
@@ -110,14 +111,15 @@ class WeightsRepository(BaseRepository):
             if self.is_postgres:
                 cursor.execute("""
                     INSERT INTO weights (
-                        user_id, date, weight_kg, body_fat_pct, muscle_mass_kg, water_pct,
+                        user_id, date, weight_kg, body_fat_pct, muscle_mass_kg, bone_mass_kg, water_pct,
                         bmi, trend_7d_kg, source, notes, external_id, measured_at, idempotency_key, created_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(user_id, date, source) DO UPDATE SET
                         weight_kg = EXCLUDED.weight_kg,
                         body_fat_pct = EXCLUDED.body_fat_pct,
                         muscle_mass_kg = EXCLUDED.muscle_mass_kg,
+                        bone_mass_kg = EXCLUDED.bone_mass_kg,
                         water_pct = EXCLUDED.water_pct,
                         bmi = EXCLUDED.bmi,
                         trend_7d_kg = EXCLUDED.trend_7d_kg,
@@ -128,7 +130,7 @@ class WeightsRepository(BaseRepository):
                     RETURNING id;
                 """, (
                     user_id, date_str, entry.weight_kg, entry.body_fat_pct,
-                    entry.muscle_mass_kg, entry.water_pct, entry.bmi, trend,
+                    entry.muscle_mass_kg, entry.bone_mass_kg, entry.water_pct, entry.bmi, trend,
                     entry.source, entry.notes, entry.external_id, measured_at_str, idemp_key, now_str
                 ))
                 res = cursor.fetchone()
@@ -136,14 +138,15 @@ class WeightsRepository(BaseRepository):
             else:
                 cursor.execute("""
                     INSERT INTO weights (
-                        user_id, date, weight_kg, body_fat_pct, muscle_mass_kg, water_pct,
+                        user_id, date, weight_kg, body_fat_pct, muscle_mass_kg, bone_mass_kg, water_pct,
                         bmi, trend_7d_kg, source, notes, external_id, measured_at, idempotency_key, created_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(user_id, date, source) DO UPDATE SET
                         weight_kg = excluded.weight_kg,
                         body_fat_pct = excluded.body_fat_pct,
                         muscle_mass_kg = excluded.muscle_mass_kg,
+                        bone_mass_kg = excluded.bone_mass_kg,
                         water_pct = excluded.water_pct,
                         bmi = excluded.bmi,
                         trend_7d_kg = excluded.trend_7d_kg,
@@ -153,7 +156,7 @@ class WeightsRepository(BaseRepository):
                         idempotency_key = COALESCE(excluded.idempotency_key, weights.idempotency_key)
                 """, (
                     user_id, date_str, entry.weight_kg, entry.body_fat_pct,
-                    entry.muscle_mass_kg, entry.water_pct, entry.bmi, trend,
+                    entry.muscle_mass_kg, entry.bone_mass_kg, entry.water_pct, entry.bmi, trend,
                     entry.source, entry.notes, entry.external_id, measured_at_str, idemp_key, now_str
                 ))
                 entry_id = cursor.lastrowid
@@ -179,7 +182,7 @@ class WeightsRepository(BaseRepository):
             if exclude_simulation:
                 cursor.execute("""
                     SELECT * FROM (
-                        SELECT * FROM weights WHERE user_id = ? AND source NOT IN ('simulation') ORDER BY date DESC LIMIT ?
+                        SELECT * FROM weights WHERE user_id = ? AND source NOT IN ('simulation', 'demo') ORDER BY date DESC LIMIT ?
                     ) sub ORDER BY date ASC
                 """, (user_id, limit))
             else:
@@ -198,6 +201,7 @@ class WeightsRepository(BaseRepository):
                 weight_kg=r["weight_kg"],
                 body_fat_pct=r["body_fat_pct"],
                 muscle_mass_kg=r["muscle_mass_kg"],
+                bone_mass_kg=r.get("bone_mass_kg"),
                 water_pct=r["water_pct"],
                 bmi=r["bmi"],
                 trend_7d_kg=r["trend_7d_kg"],
@@ -221,25 +225,26 @@ class WeightsRepository(BaseRepository):
             params_list = []
             for entry in entries:
                 date_str = entry.date.isoformat()
-                trend = entry.trend_7d_kg or 0.0
+                trend = entry.trend_7d_kg
                 idemp_key = entry.idempotency_key or (f"{entry.source}:{entry.external_id}" if entry.external_id else None)
                 measured_at_str = entry.measured_at or now_str
                 params_list.append((
-                    user_id, date_str, entry.weight_kg, entry.body_fat_pct or 0.0,
-                    entry.muscle_mass_kg or 0.0, entry.water_pct or 0.0,
-                    entry.bmi or 0.0, trend, entry.source, entry.notes,
+                    user_id, date_str, entry.weight_kg, entry.body_fat_pct,
+                    entry.muscle_mass_kg, entry.bone_mass_kg, entry.water_pct,
+                    entry.bmi, trend, entry.source, entry.notes,
                     entry.external_id, measured_at_str, idemp_key, now_str
                 ))
             sql = """
                 INSERT INTO weights (
-                    user_id, date, weight_kg, body_fat_pct, muscle_mass_kg, water_pct,
+                    user_id, date, weight_kg, body_fat_pct, muscle_mass_kg, bone_mass_kg, water_pct,
                     bmi, trend_7d_kg, source, notes, external_id, measured_at, idempotency_key, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(user_id, date, source) DO UPDATE SET
                     weight_kg = excluded.weight_kg,
                     body_fat_pct = excluded.body_fat_pct,
                     muscle_mass_kg = excluded.muscle_mass_kg,
+                    bone_mass_kg = excluded.bone_mass_kg,
                     water_pct = excluded.water_pct,
                     bmi = excluded.bmi,
                     trend_7d_kg = excluded.trend_7d_kg,
@@ -437,7 +442,7 @@ class WeightsRepository(BaseRepository):
             if exclude_simulation:
                 cursor.execute("""
                     SELECT * FROM (
-                        SELECT * FROM activities WHERE user_id = ? AND source NOT IN ('simulation') ORDER BY date DESC LIMIT ?
+                        SELECT * FROM activities WHERE user_id = ? AND source NOT IN ('simulation', 'demo') ORDER BY date DESC LIMIT ?
                     ) sub ORDER BY date ASC
                 """, (user_id, limit))
             else:

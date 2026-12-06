@@ -539,6 +539,7 @@ class WithingsScaleConnector(BaseHealthConnector):
             weight_kg=weight,
             body_fat_pct=fat_pct,
             muscle_mass_kg=muscle_kg,
+            bone_mass_kg=bone_mass_kg,
             water_pct=water_pct,
             bmi=bmi,
             source="withings",

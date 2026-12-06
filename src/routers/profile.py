@@ -22,11 +22,11 @@ router = APIRouter(tags=["profile"])
 
 
 class UserProfileInput(BaseModel):
-    name: Optional[str] = "Sébastien"
-    gender: Optional[Literal["male", "female"]] = "male"
-    age: Optional[int] = Field(35, ge=10, le=120)
-    height_cm: Optional[float] = Field(178.0, ge=80.0, le=250.0)
-    target_weight_kg: Optional[float] = Field(77.0, ge=30.0, le=300.0)
+    name: Optional[str] = None
+    gender: Optional[Literal["male", "female"]] = None
+    age: Optional[int] = Field(None, ge=10, le=120)
+    height_cm: Optional[float] = Field(None, ge=80.0, le=250.0)
+    target_weight_kg: Optional[float] = Field(None, ge=30.0, le=300.0)
     goal_profile_id: Optional[str] = "weight_loss"
     target_steps: Optional[int] = Field(10000, ge=1000, le=50000)
     target_calories_intake: Optional[float] = Field(2000.0, ge=800.0, le=6000.0)
@@ -38,6 +38,8 @@ class UserProfileInput(BaseModel):
     goal_type: Optional[str] = "weight_loss"
     activity_level: Optional[str] = "moderately_active"
     birth_date: Optional[str] = None
+    timezone: Optional[str] = "Europe/Paris"
+    target_sleep_hours: Optional[float] = Field(8.0, ge=4.0, le=14.0)
     current_weight_kg: Optional[float] = Field(None, ge=30.0, le=300.0)
     meal_distribution: Optional[Any] = None
     nutrition_goals_config: Optional[Dict[str, Any]] = None
@@ -105,6 +107,15 @@ def reset_demo(
     db: Database = Depends(get_db),
 ):
     """Réinitialise et recharge le jeu complet de données de démonstration réaliste 30 jours."""
+    import os
+    from fastapi import HTTPException
+    app_env = os.getenv("APP_ENV", "").strip().lower()
+    vercel_env = os.getenv("VERCEL_ENV", "").strip().lower()
+    if app_env == "production" or vercel_env == "production":
+        raise HTTPException(
+            status_code=403,
+            detail="La réinitialisation des données de démonstration est désactivée en production.",
+        )
     db.update_user_profile({"is_demo_profile": 1}, user_id=current_user.id)
     db.reset_demo_data(user_id=current_user.id)
     invalidate_dashboard_cache(current_user.id)

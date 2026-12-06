@@ -190,15 +190,19 @@ def get_meals_journal(
     user_weight_kg = (
         latest_weight.weight_kg
         if latest_weight
-        else (user_profile.get("current_weight_kg") or user_profile.get("target_weight_kg") or 79.5)
+        else (user_profile.get("current_weight_kg") or user_profile.get("target_weight_kg"))
     )
-
-    bmr = calculate_bmr_mifflin_st_jeor(
-        weight_kg=user_weight_kg,
-        height_cm=user_profile.get("height_cm", 178.0),
-        age=user_profile.get("age", 35),
-        gender=user_profile.get("gender", "male")
-    )
+    height_cm = user_profile.get("height_cm")
+    age = user_profile.get("age")
+    if user_weight_kg and height_cm and age:
+        bmr = calculate_bmr_mifflin_st_jeor(
+            weight_kg=float(user_weight_kg),
+            height_cm=float(height_cm),
+            age=int(age),
+            gender=user_profile.get("gender") if user_profile.get("gender") in ("male", "female") else "male"
+        )
+    else:
+        bmr = 0.0
     goal_id = user_profile.get("goal_profile_id") or "weight_loss"
     goal_delta_map = {"weight_loss": -500.0, "maintenance": 0.0, "recomposition": -200.0, "muscle_gain": 300.0}
     goal_delta = goal_delta_map.get(goal_id, -500.0)
