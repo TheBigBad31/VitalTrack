@@ -57,8 +57,8 @@ function getDynamicCaloriesBase(profileId) {
     return Math.max(1200, Math.round(Number(s.dynamic_tdee.dynamic_tdee) + p.delta));
   }
   const weight = getEffectiveWeightKg() || Number(prof.current_weight_kg) || Number(prof.target_weight_kg) || 80;
-  const height = Number(prof.height_cm) || 178;
-  const age = Number(prof.age) || 35;
+  const height = Number(prof.height_cm) || 0;
+  const age = Number(prof.age) || 0;
   const gender = String(prof.gender || 'male').toLowerCase();
   const bmr = gender === 'female'
     ? (10 * weight + 6.25 * height - 5 * age - 161)

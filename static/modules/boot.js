@@ -9,7 +9,7 @@
         muscle_mass_kg: null,
         water_pct: null,
         bmi: null,
-        target_weight_kg: 77.0,
+        target_weight_kg: null,
         steps: 0,
         steps_target: 10000,
         calories_intake_kcal: 0.0,

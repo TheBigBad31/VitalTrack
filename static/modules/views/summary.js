@@ -28,7 +28,9 @@
 
 
 
-      document.getElementById('val-steps').innerHTML = `${(s.steps || 0).toLocaleString()} <span class="text-xs font-normal text-slate-400">/ 10k</span>`;
+      const stepsTarget = s.steps_target || 10000;
+      const stepsTargetLabel = stepsTarget >= 1000 ? `${(stepsTarget / 1000).toFixed(stepsTarget % 1000 === 0 ? 0 : 1)}k` : `${stepsTarget}`;
+      document.getElementById('val-steps').innerHTML = `${(s.steps || 0).toLocaleString()} <span class="text-xs font-normal text-slate-400">/ ${stepsTargetLabel}</span>`;
 
       const stepsPct = Math.min(100, Math.round(((s.steps || 0) / (s.steps_target || 10000)) * 100));
 
@@ -90,6 +92,33 @@
       }
 
 
+
+      const elCalsTarget = document.getElementById('val-cals-target');
+      if (elCalsTarget) elCalsTarget.innerText = s.target_calories_intake != null ? `${Math.round(s.target_calories_intake)} kcal` : '-- kcal';
+
+      const elWorkoutBonus = document.getElementById('badge-workout-bonus');
+      if (elWorkoutBonus) {
+        if (s.workout_calories_kcal != null && Number(s.workout_calories_kcal) > 0) {
+          elWorkoutBonus.innerText = `+${Math.round(s.workout_calories_kcal)} kcal sport`;
+          elWorkoutBonus.classList.remove('hidden');
+        } else {
+          elWorkoutBonus.classList.add('hidden');
+        }
+      }
+
+      const plateau = s.metabolic_plateau;
+      const plateauDetected = Boolean(plateau && (plateau.detected || plateau.is_plateau || plateau.active));
+      ['today-plateau-banner', 'goals-plateau-banner'].forEach((bannerId) => {
+        const bannerEl = document.getElementById(bannerId);
+        if (!bannerEl) return;
+        if (plateauDetected) {
+          bannerEl.classList.remove('hidden');
+          const msgEl = bannerEl.querySelector('p, span');
+          if (msgEl && plateau.message) msgEl.innerText = plateau.message;
+        } else {
+          bannerEl.classList.add('hidden');
+        }
+      });
 
       const elCalsOut = document.getElementById('val-cals-out');
 
@@ -740,7 +769,8 @@
       if (visualEl) {
         const fullGlasses = Math.floor(totalMl / 250);
         let html = '';
-        for (let i = 1; i <= 8; i++) {
+        const numGlasses = Math.max(1, Math.min(20, targetGlasses || 8));
+        for (let i = 1; i <= numGlasses; i++) {
           const isFilled = i <= fullGlasses;
           const glassColor = isFilled ? 'bg-cyan-500 text-white shadow-sm shadow-cyan-500/30' : 'bg-[#0B0F17] text-slate-600 border border-[#1F2A3C]';
           html += `<div class="w-6 h-7 rounded-md flex items-center justify-center text-[10px] font-bold transition-all ${glassColor}" title="Verre ${i} (250ml)">${i}</div>`;

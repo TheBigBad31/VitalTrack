@@ -217,7 +217,7 @@
             </div>
             <div class="flex-1 min-w-0">
               <div class="text-[11px] font-medium text-slate-400">Pas Quotidiens</div>
-              <div class="text-xl font-black text-white truncate" id="ring-steps-val">-- <span class="text-xs font-normal text-slate-400">/ 10k</span></div>
+              <div class="text-xl font-black text-white truncate" id="ring-steps-val">-- <span class="text-xs font-normal text-slate-400">/ --</span></div>
               <div class="text-[10px] text-cyan-400 font-semibold" id="ring-steps-pct">Progression: 0%</div>
             </div>
           </div>
@@ -287,7 +287,7 @@
           <div class="my-2">
             <div class="text-2xl sm:text-3xl font-extrabold text-blue-400" id="val-cals-in">-- <span class="text-xs font-normal text-slate-400">kcal</span></div>
             <div class="text-[11px] text-slate-400 flex items-center justify-between">
-              <span>Cible: <span class="text-slate-300 font-semibold" id="val-cals-target">2 000 kcal</span></span>
+              <span>Cible: <span class="text-slate-300 font-semibold" id="val-cals-target">-- kcal</span></span>
               <span id="badge-workout-bonus" class="hidden text-[10px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-full">+0 kcal sport</span>
             </div>
           </div>
@@ -329,7 +329,7 @@
             <i data-lucide="footprints" class="w-4 h-4 text-brand-400"></i>
           </div>
           <div class="my-2">
-            <div class="text-2xl sm:text-3xl font-extrabold text-white" id="val-steps">-- <span class="text-xs font-normal text-slate-400">/ 10k</span></div>
+            <div class="text-2xl sm:text-3xl font-extrabold text-white" id="val-steps">-- <span class="text-xs font-normal text-slate-400">/ --</span></div>
             <div class="text-[11px] text-slate-400" id="val-steps-pct">Progression: --%</div>
           </div>
           <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
@@ -1021,7 +1021,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
             <div>
               <h3 class="font-bold text-white text-base">Calories Réparties par Repas & par Jour</h3>
-              <p class="text-xs text-slate-400">Petit-déjeuner 🥐, Déjeuner 🥗, Goûter 🍎, Dîner 🍲 comparés à la cible calorique (2 000 kcal)</p>
+              <p class="text-xs text-slate-400">Petit-déjeuner 🥐, Déjeuner 🥗, Goûter 🍎, Dîner 🍲 comparés à la cible calorique</p>
             </div>
             <button onclick="openMealModal()" class="write-action-btn px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold self-start sm:self-auto flex items-center space-x-1">
               <i data-lucide="camera" class="w-4 h-4"></i>
@@ -1192,7 +1192,7 @@
               </div>
               <div class="flex items-center justify-between text-[10px] text-slate-400">
                 <span id="corridor-hrv-min">-- ms</span>
-                <span id="corridor-hrv-status" class="text-cyan-400 font-medium">Dans la normale</span>
+                <span id="corridor-hrv-status" class="text-slate-400 font-medium">--</span>
                 <span id="corridor-hrv-max">-- ms</span>
               </div>
             </div>
@@ -2775,7 +2775,7 @@
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-300 mb-1">Prénom ou Pseudo</label>
-          <input type="text" id="prof-name" placeholder="Sébastien" value="Sébastien" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+          <input type="text" id="prof-name" placeholder="Votre prénom" value="" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
         </div>
 
         <div class="grid grid-cols-3 gap-2">
@@ -2788,18 +2788,18 @@
           </div>
           <div>
             <label class="block text-xs text-slate-300 mb-1">Âge (ans)</label>
-            <input type="number" id="prof-age" value="35" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            <input type="number" id="prof-age" placeholder="30" value="" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
           </div>
           <div>
             <label class="block text-xs text-slate-300 mb-1">Taille (cm)</label>
-            <input type="number" id="prof-height" value="178" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            <input type="number" id="prof-height" placeholder="175" value="" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block text-xs text-slate-300 mb-1">Poids Cible (kg)</label>
-            <input type="number" step="0.1" id="prof-target-weight" value="77.0" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-brand-400 font-bold focus:outline-none focus:border-brand-500">
+            <input type="number" step="0.1" id="prof-target-weight" placeholder="70.0" value="" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-brand-400 font-bold focus:outline-none focus:border-brand-500">
           </div>
           <div>
             <label class="block text-xs text-slate-300 mb-1">Objectif Pas / jour</label>
@@ -2906,7 +2906,7 @@
               <span class="font-semibold text-slate-300 block text-[11px]">Mode Actuel :</span>
               <span id="label-profile-mode" class="text-[10px] text-emerald-400 font-medium">Mode Personnel Actif</span>
             </div>
-            <div class="flex items-center space-x-1.5">
+            <div class="flex items-center space-x-1.5 hidden" data-demo-only>
               <button type="button" onclick="clearPersonalHistory()" class="px-2.5 py-1.5 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-500/30 text-red-300 text-[10px] font-semibold transition-colors" title="Efface les données de démonstration pour démarrer vierge">
                 Vider Démo (Profil Vierge)
               </button>
@@ -3178,7 +3178,7 @@
           <div id="email-field-name" class="space-y-1 hidden">
             <label class="block text-[11px] font-medium text-slate-300">Nom complet ou prénom :</label>
             <div class="relative">
-              <input type="text" id="auth-email-name" placeholder="Sébastien" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-brand-500">
+              <input type="text" id="auth-email-name" placeholder="Votre prénom" class="w-full bg-[#0B0F17] border border-[#25254A] rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-brand-500">
               <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute right-3 top-2.5"></i>
             </div>
           </div>
@@ -3221,7 +3221,7 @@
         <!-- ============================================== -->
         <!-- OPTION 3 : CONTINUER EN TANT QU'INVITÉ (GUEST) -->
         <!-- ============================================== -->
-        <div class="pt-2 border-t border-[#25254A] text-center">
+        <div class="pt-2 border-t border-[#25254A] text-center hidden" data-demo-only>
           <button type="button" onclick="continueAsGuest()" class="text-xs text-slate-400 hover:text-slate-200 underline flex items-center justify-center space-x-1.5 mx-auto py-1">
             <i data-lucide="compass" class="w-3.5 h-3.5"></i>
             <span>Continuer en tant qu'invité (Mode Démo)</span>

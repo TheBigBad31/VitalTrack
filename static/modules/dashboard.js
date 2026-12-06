@@ -715,11 +715,11 @@
 
     async function saveUserProfile() {
       const payload = {
-        name: (document.getElementById('prof-name') && document.getElementById('prof-name').value) || 'Sébastien',
+        name: (document.getElementById('prof-name') && document.getElementById('prof-name').value) || '',
         gender: (document.getElementById('prof-gender') && document.getElementById('prof-gender').value) || 'male',
-        age: parseInt(document.getElementById('prof-age') && document.getElementById('prof-age').value) || 35,
-        height_cm: parseFloat(document.getElementById('prof-height') && document.getElementById('prof-height').value) || 178.0,
-        target_weight_kg: parseFloat(document.getElementById('prof-target-weight') && document.getElementById('prof-target-weight').value) || 77.0,
+        age: parseInt(document.getElementById('prof-age') && document.getElementById('prof-age').value) || null,
+        height_cm: parseFloat(document.getElementById('prof-height') && document.getElementById('prof-height').value) || null,
+        target_weight_kg: parseFloat(document.getElementById('prof-target-weight') && document.getElementById('prof-target-weight').value) || null,
         target_steps: parseInt(document.getElementById('prof-target-steps') && document.getElementById('prof-target-steps').value) || 10000,
         target_calories_intake: parseFloat(document.getElementById('prof-target-cals') && document.getElementById('prof-target-cals').value) || (CONFIG.defaults && CONFIG.defaults.target_calories_intake) || 0,
         protein_target_per_kg: parseFloat(document.getElementById('prof-target-prot') && document.getElementById('prof-target-prot').value) || 1.8,

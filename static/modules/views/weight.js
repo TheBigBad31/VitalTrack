@@ -248,7 +248,7 @@
 
       if (chartWeightDetail) chartWeightDetail.destroy();
       const s = (currentData && currentData.summary) || {};
-      const targetWeight = s.target_weight_kg || 77.0;
+      const targetWeight = s.target_weight_kg || null;
       const series = buildDailyWeightSeries((currentData && currentData.weights_history) || [], targetWeight);
 
       renderWeightChartPills();
