@@ -344,7 +344,7 @@
 
                 <div class="text-white font-medium">
 
-                  <strong>${(act.steps || 0).toLocaleString()} pas</strong> • <strong>${act.active_calories_kcal || 0} kcal</strong> • FC ${act.resting_hr_bpm || 57} BPM • Sommeil ${act.sleep_score || 85}/100
+                  <strong>${(act.steps ?? 0).toLocaleString()} pas</strong> • <strong>${act.active_calories_kcal ?? 0} kcal</strong> • FC ${act.resting_hr_bpm != null ? act.resting_hr_bpm : '--'} BPM • Sommeil ${act.sleep_score != null ? `${act.sleep_score}/100` : '--'}
 
                 </div>
 
@@ -556,7 +556,7 @@
         grid.parentElement.appendChild(panel);
       }
       try {
-        const res = await fetch('/api/devices/health-connect/diagnostics');
+        const res = await apiFetch('/api/devices/health-connect/diagnostics');
         if (!res.ok) return;
         const data = await res.json();
         const ingests = Array.isArray(data.recent_ingests) ? data.recent_ingests : [];

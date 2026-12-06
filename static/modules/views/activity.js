@@ -44,6 +44,19 @@
 
 
 
+      // 0. Métriques physiologiques clés (SpO2, Température, HRV SDNN, FC Repos & RMSSD)
+      const bio = metrics.current_biometrics || {};
+      const elSpo2 = document.getElementById('val-activity-spo2');
+      if (elSpo2) elSpo2.innerHTML = `${bio.spo2_pct != null ? Math.round(bio.spo2_pct) : '--'} <span class="text-xs font-normal text-slate-400">%</span>`;
+      const elTemp = document.getElementById('val-activity-temp');
+      if (elTemp) elTemp.innerHTML = `${bio.skin_temperature_c != null ? Number(bio.skin_temperature_c).toFixed(1) : '--'} <span class="text-xs font-normal text-slate-400">&deg;C</span>`;
+      const elSdnn = document.getElementById('val-activity-sdnn');
+      if (elSdnn) elSdnn.innerHTML = `${bio.hrv_sdnn_ms != null ? Math.round(bio.hrv_sdnn_ms) : '--'} <span class="text-xs font-normal text-slate-400">ms</span>`;
+      const elRhrRmssd = document.getElementById('val-activity-rhr-rmssd');
+      if (elRhrRmssd) elRhrRmssd.innerHTML = `${bio.resting_hr_bpm != null ? Math.round(bio.resting_hr_bpm) : '--'} <span class="text-xs font-normal text-slate-400">bpm</span>`;
+      const elBadgeRmssd = document.getElementById('badge-activity-rmssd');
+      if (elBadgeRmssd) elBadgeRmssd.innerText = `RMSSD: ${bio.hrv_rmssd_ms != null ? Math.round(bio.hrv_rmssd_ms) : '--'} ms`;
+
       // 1. Score de Récupération
 
       const rec = metrics.recovery || {};
@@ -152,7 +165,7 @@
 
         if (durEl) durEl.innerText = `${Math.floor(durHours)}h ${Math.round((durHours % 1) * 60)}m`;
 
-        if (effEl) effEl.innerText = `${Math.round(sSession.efficiency_pct || 85)}%`;
+        if (effEl) effEl.innerText = sSession.efficiency_pct != null ? `${Math.round(sSession.efficiency_pct)}%` : '--';
 
 
 
@@ -494,11 +507,13 @@
 
       const validHrv = hrvData.filter(v => v !== null && v !== undefined);
 
-      const avgHrv = validHrv.length > 0 ? (validHrv.reduce((a,b)=>a+b,0) / validHrv.length) : 55;
+      const hasHrv = validHrv.length > 0;
 
-      const hrvUpper = avgHrv * 1.15;
+      const avgHrv = hasHrv ? (validHrv.reduce((a,b)=>a+b,0) / validHrv.length) : null;
 
-      const hrvLower = avgHrv * 0.85;
+      const hrvUpper = hasHrv ? avgHrv * 1.15 : null;
+
+      const hrvLower = hasHrv ? avgHrv * 0.85 : null;
 
 
 
@@ -532,7 +547,7 @@
 
             },
 
-            {
+            ...(hasHrv ? [{
 
               label: 'Couloir HRV Max',
 
@@ -570,7 +585,7 @@
 
               yAxisID: 'yHrv'
 
-            },
+            }] : []),
 
             {
 
