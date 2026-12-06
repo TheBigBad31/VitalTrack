@@ -163,38 +163,38 @@ class PhotoCalorieEstimator:
             if cal_100g is None:
                 cal_100g = (nutriments.get("energy_100g", 0.0) or 0.0) / 4.184
 
-                # Nutri-Score
-                nutriscore = (
-                    prod.get("nutriscore_grade")
-                    or prod.get("nutrition_grades")
-                    or nutriments.get("nutrition_grade_fr")
-                )
-                if nutriscore:
-                    nutriscore = str(nutriscore).lower()
+            # Nutri-Score
+            nutriscore = (
+                prod.get("nutriscore_grade")
+                or prod.get("nutrition_grades")
+                or nutriments.get("nutrition_grade_fr")
+            )
+            if nutriscore:
+                nutriscore = str(nutriscore).lower()
 
-                # Portion ou quantité de référence
-                serving_qty = prod.get("serving_quantity")
-                try:
-                    serving_g = float(serving_qty) if serving_qty else 100.0
-                except (ValueError, TypeError):
-                    serving_g = 100.0
+            # Portion ou quantité de référence
+            serving_qty = prod.get("serving_quantity")
+            try:
+                serving_g = float(serving_qty) if serving_qty else 100.0
+            except (ValueError, TypeError):
+                serving_g = 100.0
 
-                return {
-                    "barcode": clean_code,
-                    "name": prod.get("product_name_fr") or prod.get("product_name") or f"Produit {clean_code}",
-                    "brand": prod.get("brands") or "",
-                    "nutriscore": nutriscore,
-                    "default_unit": "g",
-                    "default_quantity": 100.0,
-                    "portion_g": serving_g,
-                    "cal_100g": round(float(cal_100g or 0.0), 1),
-                    "calories": round(float(cal_100g or 0.0), 1),
-                    "protein_g": round(float(nutriments.get("proteins_100g", 0.0) or 0.0), 1),
-                    "carbs_g": round(float(nutriments.get("carbohydrates_100g", 0.0) or 0.0), 1),
-                    "fat_g": round(float(nutriments.get("fat_100g", 0.0) or 0.0), 1),
-                    "fiber_g": round(float(nutriments.get("fiber_100g", 0.0) or 0.0), 1),
-                    "photo_url": prod.get("image_front_url") or prod.get("image_url") or None,
-                }
+            return {
+                "barcode": clean_code,
+                "name": prod.get("product_name_fr") or prod.get("product_name") or f"Produit {clean_code}",
+                "brand": prod.get("brands") or "",
+                "nutriscore": nutriscore,
+                "default_unit": "g",
+                "default_quantity": 100.0,
+                "portion_g": serving_g,
+                "cal_100g": round(float(cal_100g or 0.0), 1),
+                "calories": round(float(cal_100g or 0.0), 1),
+                "protein_g": round(float(nutriments.get("proteins_100g", 0.0) or 0.0), 1),
+                "carbs_g": round(float(nutriments.get("carbohydrates_100g", 0.0) or 0.0), 1),
+                "fat_g": round(float(nutriments.get("fat_100g", 0.0) or 0.0), 1),
+                "fiber_g": round(float(nutriments.get("fiber_100g", 0.0) or 0.0), 1),
+                "photo_url": prod.get("image_front_url") or prod.get("image_url") or None,
+            }
         except (URLError, TimeoutError, ValueError, KeyError, Exception) as exc:
             logger.debug(f"OpenFoodFacts barcode lookup failed for '{clean_code}': {exc}")
             return None
@@ -234,7 +234,7 @@ class PhotoCalorieEstimator:
         parts = [p.strip() for p in raw_parts if p.strip()]
 
         if not parts:
-            parts = ["assiette équilibrée"]
+            raise ValueError("Aucune description d'aliment fournie.")
 
         for part in parts:
             # Recherche de portion explicite (ex: "150g de poulet" ou "200 g riz")
@@ -268,19 +268,9 @@ class PhotoCalorieEstimator:
                     fiber_g=fiber,
                     confidence_score=confidence
                 ))
-            else:
-                # Ingrédient générique avec estimation raisonnable
-                final_portion = round(150.0 * portion_scale, 1)
-                items.append(FoodItem(
-                    name=clean_name.capitalize() if clean_name else "Aliment composé",
-                    portion_g=final_portion,
-                    calories_kcal=round(180.0 * portion_scale, 1),
-                    protein_g=round(8.0 * portion_scale, 1),
-                    carbs_g=round(20.0 * portion_scale, 1),
-                    fat_g=round(7.0 * portion_scale, 1),
-                    fiber_g=round(2.5 * portion_scale, 1),
-                    confidence_score=0.70
-                ))
+
+        if not items:
+            raise ValueError("Aucun aliment reconnu dans la description fournie.")
 
         return self._format_analysis_result(items, portion_scale, source="local_database", meal_type=meal_type)
 
@@ -399,17 +389,12 @@ class PhotoCalorieEstimator:
             if vision_result:
                 return vision_result
 
-        # 2. Mode Démo / Hors-ligne / Fallback Base locale & OpenFoodFacts
-        effective_desc = description
+        # 2. Fallback Base locale & OpenFoodFacts uniquement si une description est fournie
+        effective_desc = (description or "").strip()
         if not effective_desc:
-            # Description démo intelligente basée sur le type de repas
-            default_meals = {
-                "breakfast": "Flocons d'avoine, oeuf, banane et baies",
-                "lunch": "Blanc de poulet 150g, riz basmati 180g, brocoli et huile d'olive",
-                "dinner": "Saumon pavé 140g, patate douce, haricots verts et avocat",
-                "snack": "Pomme et pain de campagne"
-            }
-            effective_desc = default_meals.get(meal_type, "Blanc de poulet, riz basmati et brocoli")
+            raise ValueError(
+                "Impossible d'analyser le repas : l'analyse photo Gemini est indisponible et aucune description textuelle n'a été fournie."
+            )
 
         return self.estimate_from_description(
             description=effective_desc,
