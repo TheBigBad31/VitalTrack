@@ -1,7 +1,28 @@
     :root {
+      color-scheme: dark;
       --bg-surface: #0B0B1E;
       --bg-card: #13132B;
       --border-subtle: #25254A;
+    }
+
+    /* Défaut sombre (spécificité 0) pour tous les champs de formulaire et menus natifs */
+    :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea) {
+      background-color: #13132B;
+      color: #f8fafc;
+    }
+    select option,
+    select optgroup {
+      background-color: #13132B;
+      color: #f8fafc;
+    }
+    input:-webkit-autofill,
+    input:-webkit-autofill:hover,
+    input:-webkit-autofill:focus,
+    select:-webkit-autofill,
+    textarea:-webkit-autofill {
+      -webkit-text-fill-color: #f8fafc;
+      -webkit-box-shadow: 0 0 0 1000px #13132B inset;
+      transition: background-color 5000s ease-in-out 0s;
     }
     /* Global Loading Bar */
     .global-loading-bar {
