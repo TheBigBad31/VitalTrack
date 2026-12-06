@@ -1,5 +1,6 @@
 """Calcul des moyennes historiques par type de repas et recommandations pondérées pour les prochains repas."""
 
+import json
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from src.domain.nutrition import resolve_nutrition_goals
@@ -13,6 +14,38 @@ DEFAULT_MEAL_SHARES: Dict[str, float] = {
     "snack": 0.10,
     "dinner": 0.30,
 }
+
+
+def _resolve_meal_shares(meal_distribution: Optional[Any]) -> Dict[str, float]:
+    """Résout les parts caloriques par repas depuis `user_profile.meal_distribution`, ou `DEFAULT_MEAL_SHARES`."""
+    if not meal_distribution:
+        return dict(DEFAULT_MEAL_SHARES)
+    parsed = meal_distribution
+    if isinstance(parsed, str):
+        try:
+            parsed = json.loads(parsed)
+        except (ValueError, TypeError):
+            return dict(DEFAULT_MEAL_SHARES)
+    if not isinstance(parsed, dict):
+        return dict(DEFAULT_MEAL_SHARES)
+
+    raw_shares: Dict[str, float] = {}
+    for mt in MEAL_TYPES:
+        val = parsed.get(mt)
+        if val is not None:
+            try:
+                num = float(val)
+                if num > 0:
+                    raw_shares[mt] = num
+            except (ValueError, TypeError):
+                pass
+    if not raw_shares:
+        return dict(DEFAULT_MEAL_SHARES)
+
+    total = sum(raw_shares.values())
+    if total <= 0:
+        return dict(DEFAULT_MEAL_SHARES)
+    return {mt: raw_shares.get(mt, 0.0) / total for mt in MEAL_TYPES}
 
 DEFAULT_FIBER_TARGET_G = 25.0
 RANGE_TOLERANCE = 0.10
@@ -313,6 +346,7 @@ def compute_weighted_meal_recommendations(
     targets: Dict[str, float],
     meal_averages: Dict[str, Dict[str, Any]],
     historical_meals: Optional[List[Dict[str, Any]]] = None,
+    meal_distribution: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Calcule les nutriments restants et les fourchettes conseillées pondérées pour les repas non remplis."""
     consumed = {
@@ -354,6 +388,8 @@ def compute_weighted_meal_recommendations(
             "sample_count": int(avg_info.get("sample_count", 0) or 0),
         }
 
+    meal_shares = _resolve_meal_shares(meal_distribution)
+
     for k in nutrients:
         weights: Dict[str, float] = {}
         for mt in unfilled_meals:
@@ -361,7 +397,7 @@ def compute_weighted_meal_recommendations(
             if avg_val > 0.0:
                 weights[mt] = avg_val
             else:
-                weights[mt] = DEFAULT_MEAL_SHARES.get(mt, 0.25) * max(targets[k], 1.0)
+                weights[mt] = meal_shares.get(mt, DEFAULT_MEAL_SHARES.get(mt, 0.25)) * max(targets[k], 1.0)
 
         total_weight = sum(weights.values())
         for mt in unfilled_meals:
