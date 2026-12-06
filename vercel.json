@@ -105,6 +105,10 @@
       "destination": "/api/index.py?__path=$1"
     },
     {
+      "source": "/static/downloads/vitaltrack-health-bridge.apk",
+      "destination": "/api/index.py?__path=downloads/android-bridge"
+    },
+    {
       "source": "/static/(.*)",
       "destination": "/static/$1"
     },

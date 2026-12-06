@@ -1,7 +1,7 @@
 // static/sw.js - Service Worker VitalTrack PWA
 // Cache offline et stratégie réseau pour les données biométriques et nutritionnelles
 
-const CACHE_NAME = 'vitaltrack-cache-v3';
+const CACHE_NAME = 'vitaltrack-cache-v4';
 const API_CACHE_NAME = 'vitaltrack-api-v3';
 const STATIC_ASSETS = [
   '/',
@@ -17,7 +17,7 @@ const STATIC_ASSETS = [
   '/static/modules/boot.js?v=1.2.0',
   '/static/modules/dashboard.js?v=1.2.0',
   '/static/modules/auth.js?v=1.2.0',
-  '/static/modules/device_wizard.js?v=1.2.0',
+  '/static/modules/device_wizard.js?v=1.2.1',
   '/static/modules/saved_meals.js?v=1.2.0',
   '/static/modules/macro_goals.js?v=1.2.0',
   '/static/modules/views/summary.js?v=1.2.0',
@@ -76,6 +76,11 @@ self.addEventListener('fetch', (event) => {
 
   // Ne jamais intercepter les requêtes cross-origin (ex: Google Identity Services)
   if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Ne jamais intercepter les téléchargements binaires (ex: APK Android via redirect GitHub Releases)
+  if (/^\/api\/(?:v[0-9]+\/)?downloads(?:\/|$)/.test(url.pathname) || url.pathname.endsWith('.apk')) {
     return;
   }
 

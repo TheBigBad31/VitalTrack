@@ -108,7 +108,7 @@
                 <span>Applications & Profils Android à installer :</span>
               </span>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
-                <a href="/static/downloads/vitaltrack-health-bridge.apk" download="vitaltrack-health-bridge.apk" class="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center space-x-2 shadow-md shadow-indigo-600/25 transition-transform active:scale-95 text-center cursor-pointer">
+                <a href="/api/downloads/android-bridge" target="_blank" rel="noopener" class="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center space-x-2 shadow-md shadow-indigo-600/25 transition-transform active:scale-95 text-center cursor-pointer">
                   <i data-lucide="smartphone" class="w-4 h-4"></i>
                   <span>Télécharger l'APK Android</span>
                 </a>
