@@ -110,6 +110,7 @@ def test_api_dashboard_structure(client):
 
 def test_api_weight_crud(client):
     """Teste l'insertion et la lecture d'une pesée via l'API."""
+    client.put("/api/profile", json={"height_cm": 178.0, "age": 35, "gender": "male", "target_weight_kg": 77.0})
     today_str = (date.today() + timedelta(days=1)).isoformat()
     payload = {
         "date": today_str,
@@ -162,6 +163,7 @@ def test_api_weight_crud(client):
 
 def test_api_activity_crud(client):
     """Teste l'insertion et la lecture d'une activité via l'API."""
+    client.put("/api/profile", json={"height_cm": 178.0, "age": 35, "gender": "male", "target_weight_kg": 77.0})
     today_str = (date.today() + timedelta(days=1)).isoformat()
     payload = {
         "date": today_str,

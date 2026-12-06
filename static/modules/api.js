@@ -368,8 +368,10 @@ function sanitizeUrl(url) {
   return '';
 }
 
-window.escapeHtml = escapeHtml;
-window.sanitizeUrl = sanitizeUrl;
+if (typeof window !== 'undefined') {
+  window.escapeHtml = escapeHtml;
+  window.sanitizeUrl = sanitizeUrl;
+}
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     apiFetch,
@@ -426,4 +428,6 @@ function refreshIcons(root) {
   }
 }
 
-window.refreshIcons = refreshIcons;
+if (typeof window !== 'undefined') {
+  window.refreshIcons = refreshIcons;
+}

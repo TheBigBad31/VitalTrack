@@ -52,7 +52,6 @@ def downgrade() -> None:
     if context.is_offline_mode():
         op.drop_column("weights", "bone_mass_kg")
         op.drop_column("user_profile", "target_sleep_hours")
-        op.drop_column("user_profile", "timezone")
         return
 
     bind = op.get_bind()
@@ -64,8 +63,6 @@ def downgrade() -> None:
             batch_op.drop_column("bone_mass_kg")
 
     up_cols = {col["name"] for col in inspector.get_columns("user_profile")}
-    with op.batch_alter_table("user_profile") as batch_op:
-        if "target_sleep_hours" in up_cols:
+    if "target_sleep_hours" in up_cols:
+        with op.batch_alter_table("user_profile") as batch_op:
             batch_op.drop_column("target_sleep_hours")
-        if "timezone" in up_cols:
-            batch_op.drop_column("timezone")

@@ -123,8 +123,13 @@ async def get_dashboard_data(
         energy_balance = {
             "bmr_kcal": None,
             "tdee_kcal": None,
+            "calories_intake_kcal": daily_nutrition.get("total_calories_kcal", 0.0),
             "calories_in_kcal": daily_nutrition.get("total_calories_kcal", 0.0),
+            "calories_burned_kcal": None,
+            "net_energy_balance_kcal": None,
             "balance_kcal": None,
+            "status": "insufficient_data",
+            "recommendation": "Complétez votre profil (poids, taille, âge) pour calculer votre bilan énergétique.",
         }
     today_workouts = [
         w for w in (user_workouts or [])
