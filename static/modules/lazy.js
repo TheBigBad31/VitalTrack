@@ -6,7 +6,8 @@ const TAB_MODULES = {
   nutrition: { loaded: false, loading: false },
   activity: { loaded: false, loading: false },
   goals: { loaded: false, loading: false },
-  devices: { loaded: false, loading: false }
+  devices: { loaded: false, loading: false },
+  strength: { loaded: false, loading: false }
 };
 
 /**
@@ -68,6 +69,17 @@ function renderTabSkeleton(tabId) {
         </div>
       </div>
     `;
+  } else if (tabId === 'strength') {
+    container.innerHTML = `
+      <div class="space-y-4">
+        <div class="h-14 skeleton-shimmer rounded-2xl"></div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="h-52 skeleton-shimmer rounded-2xl"></div>
+          <div class="h-52 skeleton-shimmer rounded-2xl"></div>
+          <div class="h-52 skeleton-shimmer rounded-2xl"></div>
+        </div>
+      </div>
+    `;
   }
   container.classList.remove('hidden');
 }
@@ -117,6 +129,10 @@ async function loadTabData(tabId) {
     } else if (tabId === 'devices') {
       if (typeof renderDevicesView === 'function') {
         renderDevicesView();
+      }
+    } else if (tabId === 'strength') {
+      if (typeof initStrengthTab === 'function') {
+        await initStrengthTab();
       }
     }
     state.loaded = true;

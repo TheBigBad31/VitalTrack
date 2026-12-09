@@ -112,6 +112,10 @@
         <i data-lucide="cpu" class="w-4 h-4"></i>
         <span>Appareils & Données</span>
       </button>
+      <button onclick="switchTab('strength')" id="tab-strength-desk" class="nav-btn px-3 py-1.5 rounded-lg border-b-2 text-slate-400 border-transparent hover:text-slate-200 flex items-center space-x-2 transition-all">
+        <i data-lucide="dumbbell" class="w-4 h-4 text-violet-400"></i>
+        <span>Musculation</span>
+      </button>
     </nav>
   </header>
 
@@ -1734,6 +1738,47 @@
       </div>
     </div>
 
+    <!-- =================================================================== -->
+    <!-- VUE 7 : MUSCULATION (Routines, Séance Live, Catalogue, Progression) -->
+    <!-- =================================================================== -->
+    <section id="view-strength" class="view-content hidden space-y-6">
+      <div id="tab-strength-skeleton" class="hidden"></div>
+      <div id="strength-subnav" class="flex flex-wrap items-center justify-between gap-3 bg-[#14142B]/80 border border-[#25254A] rounded-2xl p-3">
+        <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Navigation Musculation">
+          <button type="button" onclick="switchStrengthSubtab('routines')" id="strength-subtab-routines" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white shadow-sm transition-all">
+            Routines
+          </button>
+          <button type="button" onclick="switchStrengthSubtab('live')" id="strength-subtab-live" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-[#1E1E38] flex items-center gap-2 transition-all">
+            <span>Séance Live</span>
+            <span id="strength-live-badge" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">En cours</span>
+          </button>
+          <button type="button" onclick="switchStrengthSubtab('catalog')" id="strength-subtab-catalog" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-[#1E1E38] transition-all">
+            Catalogue
+          </button>
+          <button type="button" onclick="switchStrengthSubtab('progression')" id="strength-subtab-progression" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-[#1E1E38] transition-all">
+            Progression
+          </button>
+        </div>
+        <button type="button" onclick="quickStartStrengthSession()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-violet-600/20 hover:bg-violet-600/35 text-violet-200 border border-violet-500/40 flex items-center gap-1.5 transition-all">
+          <i data-lucide="play" class="w-3.5 h-3.5"></i>
+          <span>Démarrer la séance</span>
+        </button>
+      </div>
+
+      <div id="strength-panel-routines" class="strength-panel space-y-6"></div>
+      <div id="strength-panel-live" class="strength-panel hidden space-y-6">
+        <div class="bg-[#14142B] border border-[#25254A] rounded-2xl p-6 text-center text-slate-400 text-sm">
+          Sélectionnez une routine dans l'onglet <strong>Routines</strong> pour démarrer une séance live.
+        </div>
+      </div>
+      <div id="strength-panel-catalog" class="strength-panel hidden space-y-6"></div>
+      <div id="strength-panel-progression" class="strength-panel hidden space-y-6">
+        <div class="bg-[#14142B] border border-[#25254A] rounded-2xl p-6 text-center text-slate-400 text-sm">
+          L'historique et les courbes de progression seront disponibles dans le lot 4.
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- =================================================================== -->
@@ -1777,6 +1822,10 @@
         <button onclick="switchTab('devices'); toggleMobileMoreMenu();" id="tab-devices-mob" class="w-full flex items-center space-x-2 px-3 py-2 rounded-xl text-xs text-slate-300 hover:bg-[#1C1C36] min-h-[44px]">
           <i data-lucide="cpu" class="w-4 h-4 text-blue-400"></i>
           <span>Appareils & Données</span>
+        </button>
+        <button onclick="switchTab('strength'); toggleMobileMoreMenu();" id="tab-strength-mob" class="w-full flex items-center space-x-2 px-3 py-2 rounded-xl text-xs text-slate-300 hover:bg-[#1C1C36] min-h-[44px]">
+          <i data-lucide="dumbbell" class="w-4 h-4 text-violet-400"></i>
+          <span>Musculation</span>
         </button>
       </div>
     </button>
@@ -3347,6 +3396,8 @@
   <!-- MODULES JAVASCRIPT MIS EN CACHE (ARCHITECTURE DÉCOUPLÉE & VERSIONNÉE) -->
 <script src="/static/modules/api.js?v=1.2.0"></script>
 <script src="/static/modules/lazy.js?v=1.2.0"></script>
+<script src="/static/modules/strength/catalog.js?v=1.2.0"></script>
+<script src="/static/modules/strength/routines.js?v=1.2.0"></script>
 <script src="/static/modules/boot.js?v=1.2.0"></script>
 <script src="/static/modules/dashboard.js?v=1.2.0"></script>
 <script src="/static/modules/auth.js?v=1.2.0"></script>

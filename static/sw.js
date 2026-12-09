@@ -14,6 +14,8 @@ const STATIC_ASSETS = [
   '/static/vendor/chart.umd.min.js',
   '/static/modules/api.js?v=1.2.0',
   '/static/modules/lazy.js?v=1.2.0',
+  '/static/modules/strength/catalog.js?v=1.2.0',
+  '/static/modules/strength/routines.js?v=1.2.0',
   '/static/modules/boot.js?v=1.2.0',
   '/static/modules/dashboard.js?v=1.2.0',
   '/static/modules/auth.js?v=1.2.0',
