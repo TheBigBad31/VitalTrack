@@ -566,7 +566,7 @@ function renderLiveStrengthSession() {
     const prog = progressionMap[key] || {};
     const lastSummary = prog.last_summary || formatLastPerfSummary(lastPerfMap[key], ex.metric_type);
     const rawSug = sugMap[key];
-    const sugText = prog.suggestion || (typeof rawSug === 'string' ? rawSug : (rawSug?.message || rawSug?.label || rawSug?.suggestion || ''));
+    const sugText = prog.suggestion || (typeof rawSug === 'string' ? rawSug : (rawSug?.reason || rawSug?.message || rawSug?.label || rawSug?.suggestion || ''));
     const lastPerf = lastSummary ? `<span class="text-xs text-slate-400">Dernière : ${escapeHtml(lastSummary)}</span>` : '';
     const sugBadge = sugText ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">${escapeHtml(sugText)}</span>` : '';
     const loadBadge = (ex.load_mode === 'per_hand_kg' || ex.load_mode === 'per_hand')
