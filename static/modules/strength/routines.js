@@ -34,8 +34,12 @@ function switchStrengthSubtab(subtab) {
       }
     }
   });
-  if (subtab === 'catalog' && typeof window.renderStrengthCatalog === 'function') {
-    window.renderStrengthCatalog();
+  if (subtab === 'catalog') {
+    if (typeof window.loadStrengthCatalog === 'function') {
+      window.loadStrengthCatalog();
+    } else if (typeof window.renderStrengthCatalog === 'function') {
+      window.renderStrengthCatalog();
+    }
   }
   if (subtab === 'progression' && typeof window.initStrengthProgression === 'function') {
     window.initStrengthProgression();

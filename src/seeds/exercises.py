@@ -593,6 +593,8 @@ def seed_public_exercises(db: Any) -> Dict[str, int]:
     """
     bool_true = db._pg_bool_true()
     with db.get_connection() as conn:
+        if hasattr(conn, "set_user_context"):
+            conn.set_user_context(None)
         cur = conn.cursor()
         cur.execute(
             f"SELECT id, name FROM exercise_catalog WHERE is_public = {bool_true}"

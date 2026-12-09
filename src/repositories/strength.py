@@ -47,8 +47,8 @@ class StrengthRepository(BaseRepository):
             try:
                 seed_public_exercises(self.db)
                 self._public_seeded = True
-            except Exception:
-                pass
+            except Exception as seed_err:
+                print(f"[VitalTrack Strength Warning] Échec seed_public_exercises: {seed_err}")
         bool_true = self._pg_bool_true()
         query_text = q or search
         with self.get_connection(user_id=user_id) as conn:

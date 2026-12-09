@@ -412,6 +412,8 @@ class Database:
             self._ensure_default_user()
             self._seed_public_food_items()
             self._seed_nutrition_benefits()
+            from src.seeds.exercises import seed_public_exercises
+            seed_public_exercises(self)
             self.purge_demo_data()
         except Exception as e:
             print(f"[VitalTrack DB Warning] Initialisation post-migration: {e}")
