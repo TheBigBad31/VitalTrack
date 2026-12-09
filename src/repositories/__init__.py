@@ -7,6 +7,7 @@ from src.repositories.meal_journal import MealJournalRepository
 from src.repositories.meals import MealsRepository
 from src.repositories.metrics import MetricsRepository
 from src.repositories.saved_meals import SavedMealsRepository
+from src.repositories.strength import StrengthRepository
 from src.repositories.users import UsersRepository
 from src.repositories.weights import WeightsRepository
 
@@ -18,6 +19,7 @@ __all__ = [
     "MealsRepository",
     "MetricsRepository",
     "SavedMealsRepository",
+    "StrengthRepository",
     "UsersRepository",
     "WeightsRepository",
 ]

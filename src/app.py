@@ -385,6 +385,7 @@ from src.routers.friends import router as friends_router
 from src.routers.profile import router as profile_router, UserProfileInput
 from src.routers.system import router as system_router, GITHUB_LATEST_RELEASE_APK_URL, KCAL_PER_KG
 from src.routers.dashboard import router as dashboard_router, DASHBOARD_CACHE
+from src.routers.strength import router as strength_router
 from src.routers.v1 import create_v1_router
 from src.routers.v2 import router as v2_router
 
@@ -400,6 +401,7 @@ app.include_router(friends_router)
 app.include_router(profile_router)
 app.include_router(system_router)
 app.include_router(dashboard_router)
+app.include_router(strength_router)
 
 # Routeurs versionnés v1 (/api/v1/...) via router factory
 app.include_router(create_v1_router(weights_router))
@@ -413,6 +415,7 @@ app.include_router(create_v1_router(friends_router))
 app.include_router(create_v1_router(profile_router))
 app.include_router(create_v1_router(system_router))
 app.include_router(create_v1_router(dashboard_router))
+app.include_router(create_v1_router(strength_router))
 
 # Routeurs versionnés v2 (/api/v2/...)
 app.include_router(v2_router)
