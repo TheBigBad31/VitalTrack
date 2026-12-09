@@ -38,6 +38,9 @@ function switchStrengthSubtab(subtab) {
   if (subtab === 'catalog' && typeof window.renderStrengthCatalog === 'function') {
     window.renderStrengthCatalog();
   }
+  if (subtab === 'progression' && typeof window.initStrengthProgression === 'function') {
+    window.initStrengthProgression();
+  }
 }
 
 async function initStrengthTab() {
@@ -45,6 +48,9 @@ async function initStrengthTab() {
     await window.loadStrengthCatalog();
   }
   await loadStrengthRoutines();
+  if (typeof window.checkActiveStrengthSession === 'function') {
+    await window.checkActiveStrengthSession();
+  }
   switchStrengthSubtab(strengthRoutinesState.activeSubtab || 'routines');
 }
 
