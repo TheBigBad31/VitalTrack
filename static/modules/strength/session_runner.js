@@ -15,6 +15,29 @@ const liveSessionState = {
   isoTimers: {},
 };
 
+async function apiJson(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await window.apiFetch(url, { ...options, headers });
+  if (res && typeof res.json === 'function') {
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(errText || `HTTP ${res.status}`);
+    }
+    return res.json();
+  }
+  return res;
+}
+
+function clearAllIsoTimers() {
+  Object.keys(liveSessionState.isoTimers).forEach((k) => {
+    clearInterval(liveSessionState.isoTimers[k].interval);
+    delete liveSessionState.isoTimers[k];
+  });
+}
+
 function escapeHtml(val) {
   if (val === null || val === undefined) return '';
   return String(val)
@@ -50,6 +73,7 @@ function playRestBeep() {
       osc.start(ctx.currentTime + idx * 0.18);
       osc.stop(ctx.currentTime + idx * 0.18 + 0.17);
     });
+    setTimeout(() => ctx.close().catch(() => {}), 500);
   } catch {
     // AudioContext bloqué
   }
@@ -80,10 +104,10 @@ function updateLiveBadge(active) {
 
 async function checkActiveStrengthSession() {
   try {
-    const list = await window.apiFetch('/api/strength/sessions?status=in_progress&limit=1');
+    const list = await apiJson('/api/strength/sessions?status=in_progress&limit=1');
     const items = Array.isArray(list) ? list : (list?.items || list?.sessions || []);
     if (items.length > 0) {
-      const full = await window.apiFetch(`/api/strength/sessions/${items[0].id}`);
+      const full = await apiJson(`/api/strength/sessions/${items[0].id}`);
       liveSessionState.session = full;
       updateLiveBadge(true);
       startGlobalSessionClock();
@@ -99,10 +123,11 @@ async function checkActiveStrengthSession() {
 
 async function startLiveStrengthSession(routineId = null, title = null) {
   try {
+    clearAllIsoTimers();
     const payload = {};
     if (routineId) payload.routine_id = Number(routineId);
     if (title) payload.title = title;
-    const session = await window.apiFetch('/api/strength/sessions/start', {
+    const session = await apiJson('/api/strength/sessions/start', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -129,7 +154,9 @@ async function startLiveStrengthSession(routineId = null, title = null) {
 function getElapsedSessionSec() {
   const sess = liveSessionState.session;
   if (!sess || !sess.started_at) return 0;
-  const startMs = Date.parse(sess.started_at);
+  const raw = String(sess.started_at);
+  const iso = raw.includes('T') || raw.endsWith('Z') ? raw : `${raw.replace(' ', 'T')}Z`;
+  const startMs = Date.parse(iso);
   if (Number.isNaN(startMs)) return 0;
   const nowMs = liveSessionState.paused && liveSessionState.pauseStartedAt
     ? liveSessionState.pauseStartedAt
@@ -255,7 +282,7 @@ async function patchSessionSet(setId, patch) {
   const sess = liveSessionState.session;
   if (!sess) return;
   try {
-    const updated = await window.apiFetch(`/api/strength/sessions/${sess.id}/sets/${setId}`, {
+    const updated = await apiJson(`/api/strength/sessions/${sess.id}/sets/${setId}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     });
@@ -308,7 +335,7 @@ async function addSetToExercise(exerciseId) {
   const exSets = sess.sets.filter((s) => s.exercise_id === exId);
   const last = exSets[exSets.length - 1] || {};
   try {
-    const res = await window.apiFetch(`/api/strength/sessions/${sess.id}/sets`, {
+    const res = await apiJson(`/api/strength/sessions/${sess.id}/sets`, {
       method: 'POST',
       body: JSON.stringify({
         exercise_id: exId,
@@ -459,16 +486,17 @@ async function confirmFinishStrengthSession(durationMin) {
   const syncWeights = Boolean(document.getElementById('finish-sync-weights')?.checked);
 
   try {
-    await window.apiFetch(`/api/strength/sessions/${sess.id}/finish`, {
+    await apiJson(`/api/strength/sessions/${sess.id}/finish`, {
       method: 'POST',
       body: JSON.stringify({
-        duration_min: durationMin,
-        calories_burned: kcal,
+        duration_minutes: durationMin,
+        estimated_kcal: kcal,
         notes,
         log_activity: logActivity,
         sync_routine_weights: syncWeights,
       }),
     });
+    clearAllIsoTimers();
     document.getElementById('strength-finish-modal')?.classList.add('hidden');
     if (liveSessionState.timerInterval) clearInterval(liveSessionState.timerInterval);
     skipRestTimer();

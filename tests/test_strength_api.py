@@ -101,3 +101,28 @@ def test_strength_multi_user_isolation_and_xss(tmp_path):
         assert del_res.status_code == 404
     finally:
         app.dependency_overrides.clear()
+
+
+def test_strength_list_and_progress_endpoints(tmp_path):
+    from src.app import app
+    from src.db import Database
+
+    db = Database(str(tmp_path / "strength_list.db"))
+    try:
+        client = _make_client(db, user_id=1, email="list@example.com")
+        # GET /api/strength/exercises with filters
+        ex_list = client.get("/api/strength/exercises?q=planche&muscle=abdos&equipment=bodyweight")
+        assert ex_list.status_code == 200
+        assert isinstance(ex_list.json(), list)
+
+        # GET /api/strength/sessions?status=in_progress
+        sess_list = client.get("/api/strength/sessions?status=in_progress")
+        assert sess_list.status_code == 200
+        assert isinstance(sess_list.json(), list)
+
+        # GET /api/strength/stats/muscles
+        muscles = client.get("/api/strength/stats/muscles?days=7")
+        assert muscles.status_code == 200
+        assert "muscles" in muscles.json()
+    finally:
+        app.dependency_overrides.clear()

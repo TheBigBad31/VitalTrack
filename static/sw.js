@@ -1,7 +1,7 @@
 // static/sw.js - Service Worker VitalTrack PWA
 // Cache offline et stratégie réseau pour les données biométriques et nutritionnelles
 
-const CACHE_NAME = 'vitaltrack-cache-v5';
+const CACHE_NAME = 'vitaltrack-cache-v6';
 const API_CACHE_NAME = 'vitaltrack-api-v3';
 const STATIC_ASSETS = [
   '/',

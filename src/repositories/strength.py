@@ -36,9 +36,15 @@ class StrengthRepository(BaseRepository):
     # ------------------------------------------------------------------
 
     def list_exercises(
-        self, user_id: Optional[int] = None, search: Optional[str] = None
+        self,
+        user_id: Optional[int] = None,
+        search: Optional[str] = None,
+        q: Optional[str] = None,
+        muscle: Optional[str] = None,
+        equipment: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         bool_true = self._pg_bool_true()
+        query_text = q or search
         with self.get_connection(user_id=user_id) as conn:
             cur = conn.cursor()
             if user_id is not None:
@@ -48,9 +54,16 @@ class StrengthRepository(BaseRepository):
                 where = f"is_public = {bool_true}"
                 params = []
 
-            if search:
+            if query_text:
                 where += " AND LOWER(name) LIKE ?"
-                params.append(f"%{search.strip().lower()}%")
+                params.append(f"%{query_text.strip().lower()}%")
+            if muscle:
+                where += " AND (LOWER(COALESCE(muscle_groups_primary, '')) LIKE ? OR LOWER(COALESCE(muscle_groups_secondary, '')) LIKE ?)"
+                m_like = f"%{muscle.strip().lower()}%"
+                params.extend([m_like, m_like])
+            if equipment:
+                where += " AND LOWER(COALESCE(equipment, '')) = ?"
+                params.append(equipment.strip().lower())
 
             sql = f"SELECT * FROM exercise_catalog WHERE {where} ORDER BY is_public DESC, name ASC"
             cur.execute(self._sql(sql), tuple(params))
@@ -317,15 +330,25 @@ class StrengthRepository(BaseRepository):
     # ------------------------------------------------------------------
 
     def list_sessions(
-        self, user_id: int, limit: int = 20, offset: int = 0
+        self,
+        user_id: int,
+        status: Optional[str] = None,
+        limit: int = 20,
+        offset: int = 0,
     ) -> List[Dict[str, Any]]:
         with self.get_connection(user_id=user_id) as conn:
             cur = conn.cursor()
+            where = "user_id = ?"
+            params: List[Any] = [user_id]
+            if status:
+                where += " AND status = ?"
+                params.append(status)
             sql = (
-                "SELECT * FROM workout_sessions WHERE user_id = ? "
+                f"SELECT * FROM workout_sessions WHERE {where} "
                 "ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?"
             )
-            cur.execute(self._sql(sql), (user_id, limit, offset))
+            params.extend([limit, offset])
+            cur.execute(self._sql(sql), tuple(params))
             return self._rows_to_dicts(cur.fetchall())
 
     def get_session(
@@ -343,7 +366,11 @@ class StrengthRepository(BaseRepository):
 
             cur.execute(
                 self._sql(
-                    "SELECT * FROM workout_session_sets WHERE session_id = ? ORDER BY id ASC"
+                    "SELECT s.*, e.name AS exercise_name, e.load_mode, e.metric_type, "
+                    "e.cues, e.muscle_groups_primary "
+                    "FROM workout_session_sets s "
+                    "LEFT JOIN exercise_catalog e ON s.exercise_id = e.id "
+                    "WHERE s.session_id = ? ORDER BY s.id ASC"
                 ),
                 (session_id,),
             )

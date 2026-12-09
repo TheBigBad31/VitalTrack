@@ -12,6 +12,19 @@ const strengthProgressState = {
   muscleChart: null,
 };
 
+async function apiProgressJson(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await window.apiFetch(url, { ...options, headers });
+  if (res && typeof res.json === 'function') {
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+  return res;
+}
+
 function escapeHtml(val) {
   if (val === null || val === undefined) return '';
   return String(val)
@@ -27,8 +40,8 @@ async function initStrengthProgression() {
   if (!panel) return;
   try {
     const [exData, sessData] = await Promise.all([
-      window.apiFetch('/api/strength/exercises'),
-      window.apiFetch('/api/strength/sessions?status=completed&limit=20'),
+      apiProgressJson('/api/strength/exercises'),
+      apiProgressJson('/api/strength/sessions?status=completed&limit=20'),
     ]);
     strengthProgressState.exercises = Array.isArray(exData) ? exData : (exData?.items || exData?.exercises || []);
     strengthProgressState.sessions = Array.isArray(sessData) ? sessData : (sessData?.items || sessData?.sessions || []);
@@ -63,7 +76,7 @@ function renderStrengthProgressionShell() {
         <button type="button" data-session-id="${escapeHtml(s.id)}" class="w-full text-left rounded-xl bg-[#0D0D1A]/80 hover:bg-[#1E1E38] border border-white/5 p-3 flex items-center justify-between gap-3 transition">
           <div>
             <div class="text-sm font-semibold text-white">${escapeHtml(s.title || 'Séance')}</div>
-            <div class="text-xs text-slate-400">${escapeHtml((s.started_at || '').slice(0, 10))} · ${escapeHtml(s.duration_min || 0)} min · ${escapeHtml(Math.round(s.total_tonnage_kg || 0))} kg</div>
+            <div class="text-xs text-slate-400">${escapeHtml((s.started_at || '').slice(0, 10))} · ${escapeHtml(s.duration_minutes ?? s.duration_min ?? 0)} min · ${escapeHtml(Math.round(s.total_tonnage_kg || 0))} kg</div>
           </div>
           <span class="text-xs text-violet-400 font-medium">Détails →</span>
         </button>
@@ -115,7 +128,7 @@ async function loadExerciseProgressChart() {
   const canvas = document.getElementById('strength-exercise-chart');
   if (!exId || !canvas || typeof window.Chart === 'undefined') return;
   try {
-    const data = await window.apiFetch(`/api/strength/exercises/${exId}/progress?days=${strengthProgressState.days}`);
+    const data = await apiProgressJson(`/api/strength/exercises/${exId}/progress?days=${strengthProgressState.days}`);
     const history = (data?.history || []).slice().reverse();
     if (strengthProgressState.exerciseChart) strengthProgressState.exerciseChart.destroy();
     strengthProgressState.exerciseChart = new window.Chart(canvas.getContext('2d'), {
@@ -147,7 +160,7 @@ async function loadMuscleVolumeChart() {
   const canvas = document.getElementById('strength-muscle-chart');
   if (!canvas || typeof window.Chart === 'undefined') return;
   try {
-    const data = await window.apiFetch(`/api/strength/stats/muscles?days=${strengthProgressState.muscleDays}`);
+    const data = await apiProgressJson(`/api/strength/stats/muscles?days=${strengthProgressState.muscleDays}`);
     const muscles = data?.muscles || [];
     if (strengthProgressState.muscleChart) strengthProgressState.muscleChart.destroy();
     strengthProgressState.muscleChart = new window.Chart(canvas.getContext('2d'), {
@@ -190,7 +203,7 @@ function onMuscleDaysChange(days) {
 
 async function openStrengthSessionDetail(sessionId) {
   try {
-    const sess = await window.apiFetch(`/api/strength/sessions/${sessionId}`);
+    const sess = await apiProgressJson(`/api/strength/sessions/${sessionId}`);
     const setsHtml = (sess.sets || []).map((s) => `
       <div class="flex items-center justify-between text-xs py-1.5 border-b border-white/5">
         <span class="text-slate-200 font-medium">${escapeHtml(s.exercise_name || `Ex #${s.exercise_id}`)} (Série ${escapeHtml(s.set_number)})</span>

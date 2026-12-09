@@ -48,7 +48,7 @@ def test_seed_default_full_body_routine_idempotent_and_superset(strength_db):
     assert routine["name"] == "Séance Full Body"
     assert len(routine["items"]) == 7
 
-    superset_items = [it for it in routine["items"] if it["superset_group"] == 1]
+    superset_items = [it for it in routine["items"] if str(it.get("superset_group")) == "1"]
     assert len(superset_items) == 2
     assert superset_items[0]["rest_sec"] == 0
     assert superset_items[1]["rest_sec"] == 60
