@@ -30,7 +30,7 @@ from src.models import (
 )
 from src.repositories import (
     DevicesRepository, MealsRepository, MetricsRepository,
-    UsersRepository, WeightsRepository
+    StrengthRepository, UsersRepository, WeightsRepository
 )
 
 # Essai d'import de psycopg et psycopg_pool pour le support Neon PostgreSQL
@@ -223,6 +223,7 @@ class Database:
         devices_repo: Optional[DevicesRepository] = None,
         users_repo: Optional[UsersRepository] = None,
         metrics_repo: Optional[MetricsRepository] = None,
+        strength_repo: Optional[StrengthRepository] = None,
         container: Optional[Any] = None,
     ):
         self.database_url = database_url or get_database_url()
@@ -238,12 +239,14 @@ class Database:
             self.devices = devices_repo or container.devices
             self.users = users_repo or container.users
             self.metrics = metrics_repo or container.metrics
+            self.strength = strength_repo or getattr(container, "strength", None) or StrengthRepository(self)
         else:
             self.weights = weights_repo or WeightsRepository(self)
             self.meals = meals_repo or MealsRepository(self)
             self.devices = devices_repo or DevicesRepository(self)
             self.users = users_repo or UsersRepository(self)
             self.metrics = metrics_repo or MetricsRepository(self)
+            self.strength = strength_repo or StrengthRepository(self)
             self._container = None
 
         if auto_migrate:

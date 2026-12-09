@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 
 WeightSource = Literal["withings", "garmin", "manual", "apple_health", "health_connect", "demo", "simulation"]
-ActivitySource = Literal["oura", "ringconn", "health_connect", "apple_health", "strava", "demo", "simulation"]
+ActivitySource = Literal["oura", "ringconn", "health_connect", "apple_health", "strava", "manual", "demo", "simulation"]
 MealType = Literal["breakfast", "lunch", "dinner", "snack"]
 
 
