@@ -1,11 +1,17 @@
-// static/modules/strength/routines.js - Constructeur de Routines & navigation Musculation
+// static/modules/strength/routines.js - Constructeur de Routines & Navigation interne Musculation
 
 const strengthRoutinesState = {
   routines: [],
-  editingRoutineId: null,
-  draftItems: [],
   activeSubtab: 'routines',
+  editingRoutineId: null, // null = liste, 'new' = création, <id> = édition
+  draftName: '',
+  draftDescription: '',
+  draftItems: [],
+  pickerSearch: '',
+  pickerSelectedId: '',
   dragIndex: null,
+  saving: false,
+  errorMsg: '',
 };
 
 function escapeHtml(val) {
@@ -34,6 +40,9 @@ function switchStrengthSubtab(subtab) {
       }
     }
   });
+  if (subtab === 'routines' && !strengthRoutinesState.editingRoutineId) {
+    loadStrengthRoutines();
+  }
   if (subtab === 'catalog') {
     if (typeof window.loadStrengthCatalog === 'function') {
       window.loadStrengthCatalog();
@@ -62,7 +71,14 @@ async function apiRoutinesJson(url, options = {}) {
   if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   const res = await window.apiFetch(url, { ...options, headers });
   if (res && typeof res.json === 'function') {
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      const detail = errData?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d) => d?.msg || JSON.stringify(d)).join(', ')
+        : (detail || errData?.message || `HTTP ${res.status}`);
+      throw new Error(msg);
+    }
     return res.json();
   }
   return res;
@@ -81,9 +97,26 @@ async function loadStrengthRoutines() {
 }
 
 async function seedDefaultFullBodyRoutine() {
-  await apiRoutinesJson('/api/strength/routines/seed-default', { method: 'POST' });
-  await loadStrengthRoutines();
-  if (typeof window.showToast === 'function') window.showToast('Séance Full Body chargée', 'success');
+  try {
+    await apiRoutinesJson('/api/strength/routines/seed-default', { method: 'POST' });
+    await loadStrengthRoutines();
+    if (typeof window.showToast === 'function') window.showToast('Séance Full Body chargée', 'success');
+  } catch (err) {
+    console.error('[StrengthRoutines] Erreur seed Full Body:', err);
+    if (typeof window.showToast === 'function') window.showToast(`Erreur : ${err.message}`, 'error');
+  }
+}
+
+async function deleteStrengthRoutine(routineId) {
+  if (typeof window.confirm === 'function' && !window.confirm('Supprimer cette routine ?')) return;
+  try {
+    await apiRoutinesJson(`/api/strength/routines/${encodeURIComponent(routineId)}`, { method: 'DELETE' });
+    await loadStrengthRoutines();
+    if (typeof window.showToast === 'function') window.showToast('Routine supprimée', 'info');
+  } catch (err) {
+    console.error('[StrengthRoutines] Erreur suppression routine:', err);
+    if (typeof window.showToast === 'function') window.showToast(`Erreur : ${err.message}`, 'error');
+  }
 }
 
 function estimateRoutineDurationMin(routine) {
@@ -105,7 +138,7 @@ function startStrengthSession(routineId) {
   if (typeof window.startLiveStrengthSession === 'function') {
     window.startLiveStrengthSession(routineId);
   } else if (typeof window.showToast === 'function') {
-    window.showToast('Mode Séance Live prêt (Lot 4)', 'info');
+    window.showToast('Mode Séance Live prêt', 'info');
   }
 }
 
@@ -115,17 +148,87 @@ function quickStartStrengthSession() {
   else if (typeof window.showToast === 'function') window.showToast('Chargez ou créez une routine d\'abord', 'info');
 }
 
-function openRoutineEditor(routineId) {
+function buildDraftItemFromExercise(ex) {
+  const isDuration = ex.metric_type === 'duration_sec' || ex.metric_type === 'duration';
+  return {
+    exercise_id: Number(ex.id),
+    exercise_name: ex.name,
+    metric_type: ex.metric_type || 'reps',
+    load_mode: ex.load_mode || 'total_kg',
+    target_sets: Number(ex.default_sets) || 3,
+    target_reps_min: !isDuration ? (Number(ex.default_reps_min) || 8) : null,
+    target_reps_max: !isDuration ? (Number(ex.default_reps_max) || 12) : null,
+    target_duration_sec_min: isDuration ? (Number(ex.default_duration_sec_min) || 30) : null,
+    target_duration_sec_max: isDuration ? (Number(ex.default_duration_sec_max) || 45) : null,
+    target_weight_kg: ex.default_weight_kg != null ? Number(ex.default_weight_kg) : null,
+    rest_sec: ex.default_rest_sec != null ? Number(ex.default_rest_sec) : 90,
+    superset_group: null,
+    notes: ex.cues || '',
+  };
+}
+
+async function ensureCatalogLoadedForPicker() {
+  if ((!window.strengthCatalogState?.exercises || !window.strengthCatalogState.exercises.length) && typeof window.loadStrengthCatalog === 'function') {
+    await window.loadStrengthCatalog();
+  }
+}
+
+async function openNewRoutineBuilder(initialExercise = null) {
+  await ensureCatalogLoadedForPicker();
+  strengthRoutinesState.editingRoutineId = 'new';
+  strengthRoutinesState.draftName = '';
+  strengthRoutinesState.draftDescription = '';
+  strengthRoutinesState.draftItems = initialExercise ? [buildDraftItemFromExercise(initialExercise)] : [];
+  strengthRoutinesState.pickerSearch = '';
+  strengthRoutinesState.pickerSelectedId = '';
+  strengthRoutinesState.errorMsg = '';
+  renderStrengthRoutines();
+}
+
+async function openRoutineEditor(routineId) {
+  await ensureCatalogLoadedForPicker();
   const routine = strengthRoutinesState.routines.find((r) => String(r.id) === String(routineId));
   if (!routine) return;
   strengthRoutinesState.editingRoutineId = routine.id;
-  strengthRoutinesState.draftItems = (routine.items || []).map((it, idx) => ({ ...it, order_index: idx }));
+  strengthRoutinesState.draftName = routine.name || '';
+  strengthRoutinesState.draftDescription = routine.description || '';
+  strengthRoutinesState.draftItems = (routine.items || []).map((it, idx) => ({
+    ...it,
+    order_index: idx,
+    superset_group: it.superset_group != null ? String(it.superset_group) : null,
+  }));
+  strengthRoutinesState.pickerSearch = '';
+  strengthRoutinesState.pickerSelectedId = '';
+  strengthRoutinesState.errorMsg = '';
   renderStrengthRoutines();
 }
 
 function closeRoutineEditor() {
   strengthRoutinesState.editingRoutineId = null;
+  strengthRoutinesState.draftName = '';
+  strengthRoutinesState.draftDescription = '';
   strengthRoutinesState.draftItems = [];
+  strengthRoutinesState.errorMsg = '';
+  renderStrengthRoutines();
+}
+
+function setRoutineDraftMeta(field, value) {
+  if (field === 'name') strengthRoutinesState.draftName = value;
+  if (field === 'description') strengthRoutinesState.draftDescription = value;
+}
+
+function setRoutinePickerSearch(val) {
+  strengthRoutinesState.pickerSearch = val || '';
+  renderRoutinePickerOptions();
+}
+
+function addExerciseToRoutineDraftById(exerciseId) {
+  const id = exerciseId || document.getElementById('strength-routine-picker-select')?.value;
+  if (!id) return;
+  const ex = (window.strengthCatalogState?.exercises || []).find((e) => String(e.id) === String(id));
+  if (!ex) return;
+  strengthRoutinesState.draftItems.push(buildDraftItemFromExercise(ex));
+  strengthRoutinesState.errorMsg = '';
   renderStrengthRoutines();
 }
 
@@ -168,8 +271,8 @@ function toggleSupersetWithNext(index) {
     next.superset_group = null;
   } else {
     const groupId = curr.superset_group || `ss-${Date.now()}`;
-    curr.superset_group = groupId;
-    next.superset_group = groupId;
+    curr.superset_group = String(groupId);
+    next.superset_group = String(groupId);
     curr.rest_sec = 0;
   }
   renderStrengthRoutines();
@@ -180,42 +283,131 @@ function removeRoutineDraftItem(index) {
   renderStrengthRoutines();
 }
 
-function addExerciseToActiveOrFirstRoutine(exerciseId) {
+async function addExerciseToActiveOrFirstRoutine(exerciseId) {
   const ex = (window.strengthCatalogState?.exercises || []).find((e) => String(e.id) === String(exerciseId));
   if (!ex) return;
-  if (!strengthRoutinesState.editingRoutineId && strengthRoutinesState.routines[0]) {
-    openRoutineEditor(strengthRoutinesState.routines[0].id);
+
+  if (!strengthRoutinesState.editingRoutineId) {
+    if (strengthRoutinesState.routines.length > 0) {
+      await openRoutineEditor(strengthRoutinesState.routines[0].id);
+      strengthRoutinesState.draftItems.push(buildDraftItemFromExercise(ex));
+    } else {
+      await openNewRoutineBuilder(ex);
+    }
+  } else {
+    strengthRoutinesState.draftItems.push(buildDraftItemFromExercise(ex));
   }
-  strengthRoutinesState.draftItems.push({
-    exercise_id: ex.id,
-    exercise_name: ex.name,
-    metric_type: ex.metric_type || 'reps',
-    target_sets: ex.default_sets || 3,
-    target_reps_min: ex.default_reps_min || 8,
-    target_reps_max: ex.default_reps_max || 12,
-    target_duration_min: ex.default_duration_min || 30,
-    target_weight_kg: ex.default_weight_kg ?? null,
-    rest_sec: ex.default_rest_sec ?? 90,
-    superset_group: null,
-    notes: '',
+
+  strengthRoutinesState.activeSubtab = 'routines';
+  ['routines', 'live', 'catalog', 'progression'].forEach((id) => {
+    const panel = document.getElementById(`strength-panel-${id}`);
+    const btn = document.getElementById(`strength-subtab-${id}`);
+    if (panel) panel.classList.toggle('hidden', id !== 'routines');
+    if (btn) {
+      if (id === 'routines') {
+        btn.classList.add('bg-gradient-to-r', 'from-[#7C3AED]', 'to-[#2563FF]', 'text-white', 'shadow-sm');
+        btn.classList.remove('text-slate-300', 'hover:bg-[#1E1E38]');
+      } else {
+        btn.classList.remove('bg-gradient-to-r', 'from-[#7C3AED]', 'to-[#2563FF]', 'text-white', 'shadow-sm');
+        btn.classList.add('text-slate-300', 'hover:bg-[#1E1E38]');
+      }
+    }
   });
-  switchStrengthSubtab('routines');
   renderStrengthRoutines();
+  if (typeof window.showToast === 'function') {
+    window.showToast(`"${ex.name}" ajouté à la routine — pensez à enregistrer`, 'info');
+  }
 }
 
 async function saveRoutineDraftItems() {
-  const id = strengthRoutinesState.editingRoutineId;
-  if (!id) return;
-  const payload = {
-    items: strengthRoutinesState.draftItems.map((it, idx) => ({ ...it, order_index: idx })),
-  };
-  await apiRoutinesJson(`/api/strength/routines/${encodeURIComponent(id)}/items`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
-  closeRoutineEditor();
-  await loadStrengthRoutines();
-  if (typeof window.showToast === 'function') window.showToast('Routine enregistrée', 'success');
+  const name = (strengthRoutinesState.draftName || '').trim();
+  if (!name) {
+    strengthRoutinesState.errorMsg = 'Veuillez donner un nom à votre routine.';
+    renderStrengthRoutines();
+    return;
+  }
+  if (!strengthRoutinesState.draftItems.length) {
+    strengthRoutinesState.errorMsg = 'Ajoutez au moins un exercice à la routine avant d\'enregistrer.';
+    renderStrengthRoutines();
+    return;
+  }
+
+  strengthRoutinesState.saving = true;
+  strengthRoutinesState.errorMsg = '';
+  renderStrengthRoutines();
+
+  try {
+    let routineId = strengthRoutinesState.editingRoutineId;
+    const desc = (strengthRoutinesState.draftDescription || '').trim() || null;
+
+    if (routineId === 'new') {
+      const created = await apiRoutinesJson('/api/strength/routines', {
+        method: 'POST',
+        body: JSON.stringify({ name, description: desc }),
+      });
+      routineId = created?.id;
+      if (!routineId) throw new Error('Création de la routine impossible');
+    } else {
+      await apiRoutinesJson(`/api/strength/routines/${encodeURIComponent(routineId)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name, description: desc }),
+      });
+    }
+
+    const itemsPayload = strengthRoutinesState.draftItems.map((it) => {
+      const isDuration = it.metric_type === 'duration_sec' || it.metric_type === 'duration';
+      return {
+        exercise_id: Number(it.exercise_id),
+        superset_group: it.superset_group != null && String(it.superset_group).trim() !== '' ? String(it.superset_group) : null,
+        target_sets: Math.max(1, Number(it.target_sets) || 3),
+        target_reps_min: !isDuration ? (it.target_reps_min != null ? Number(it.target_reps_min) : 8) : null,
+        target_reps_max: !isDuration ? (it.target_reps_max != null ? Number(it.target_reps_max) : 12) : null,
+        target_duration_sec_min: isDuration ? (it.target_duration_sec_min != null ? Number(it.target_duration_sec_min) : 30) : null,
+        target_duration_sec_max: isDuration ? (it.target_duration_sec_max != null ? Number(it.target_duration_sec_max) : 45) : null,
+        target_weight_kg: it.target_weight_kg != null && it.target_weight_kg !== '' ? Number(it.target_weight_kg) : null,
+        rest_sec: it.rest_sec != null && it.rest_sec !== '' ? Number(it.rest_sec) : 90,
+        notes: it.notes ? String(it.notes).slice(0, 300) : null,
+      };
+    });
+
+    await apiRoutinesJson(`/api/strength/routines/${encodeURIComponent(routineId)}/items`, {
+      method: 'PUT',
+      body: JSON.stringify({ items: itemsPayload }),
+    });
+
+    strengthRoutinesState.saving = false;
+    closeRoutineEditor();
+    await loadStrengthRoutines();
+    if (typeof window.showToast === 'function') window.showToast('Routine enregistrée', 'success');
+  } catch (err) {
+    console.error('[StrengthRoutines] Erreur enregistrement routine:', err);
+    strengthRoutinesState.saving = false;
+    strengthRoutinesState.errorMsg = err?.message || 'Erreur lors de l\'enregistrement de la routine.';
+    renderStrengthRoutines();
+    if (typeof window.showToast === 'function') window.showToast(`Erreur : ${strengthRoutinesState.errorMsg}`, 'error');
+  }
+}
+
+function renderRoutinePickerOptions() {
+  const selectEl = document.getElementById('strength-routine-picker-select');
+  if (!selectEl) return;
+  const q = (strengthRoutinesState.pickerSearch || '').trim().toLowerCase();
+  const catalog = window.strengthCatalogState?.exercises || [];
+  const filtered = q
+    ? catalog.filter((ex) => {
+        const hay = `${ex.name || ''} ${ex.equipment || ''} ${ex.muscle_groups_primary || ''}`.toLowerCase();
+        return hay.includes(q);
+      })
+    : catalog;
+
+  const optsHtml = filtered.length
+    ? filtered.map((ex) => {
+        const eq = ex.equipment ? ` (${ex.equipment})` : '';
+        return `<option value="${escapeHtml(ex.id)}">${escapeHtml(ex.name)}${escapeHtml(eq)}</option>`;
+      }).join('')
+    : '<option value="">Aucun exercice trouvé</option>';
+
+  selectEl.innerHTML = optsHtml;
 }
 
 function renderStrengthRoutines() {
@@ -223,53 +415,111 @@ function renderStrengthRoutines() {
   if (!container) return;
 
   if (strengthRoutinesState.editingRoutineId) {
-    const routine = strengthRoutinesState.routines.find((r) => String(r.id) === String(strengthRoutinesState.editingRoutineId));
+    const isNew = strengthRoutinesState.editingRoutineId === 'new';
     const rowsHtml = strengthRoutinesState.draftItems.map((it, idx) => {
       const next = strengthRoutinesState.draftItems[idx + 1];
       const inSuperset = Boolean(it.superset_group);
       const linkedNext = inSuperset && next && next.superset_group === it.superset_group;
+      const isDuration = it.metric_type === 'duration_sec' || it.metric_type === 'duration';
+      const minField = isDuration ? 'target_duration_sec_min' : 'target_reps_min';
+      const maxField = isDuration ? 'target_duration_sec_max' : 'target_reps_max';
+      const minVal = isDuration ? (it.target_duration_sec_min ?? 30) : (it.target_reps_min ?? 8);
+      const maxVal = isDuration ? (it.target_duration_sec_max ?? 45) : (it.target_reps_max ?? 12);
+      const minLabel = isDuration ? 'Durée min (s)' : 'Reps min';
+      const maxLabel = isDuration ? 'Durée max (s)' : 'Reps max';
+
       return `
         <div draggable="true" ondragstart="handleRoutineDragStart(${idx})" ondragover="event.preventDefault()" ondrop="handleRoutineDrop(${idx})"
-             class="bg-[#1E1E38] border ${inSuperset ? 'border-l-4 border-l-[#22D3EE] border-[#25254A]' : 'border-[#25254A]'} rounded-xl p-3 space-y-2">
-          <div class="flex items-center justify-between gap-2">
+             class="bg-[#1E1E38] border ${inSuperset ? 'border-l-4 border-l-[#22D3EE] border-[#25254A]' : 'border-[#25254A]'} rounded-xl p-3.5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <span class="cursor-grab text-slate-500">⠿</span>
+              <span class="cursor-grab text-slate-500 select-none" title="Glisser pour réordonner">⠿</span>
+              <span class="w-5 h-5 rounded-full bg-violet-500/20 text-violet-300 text-[11px] font-bold flex items-center justify-center">${idx + 1}</span>
               <span class="text-sm font-semibold text-white">${escapeHtml(it.exercise_name || it.name || 'Exercice')}</span>
               ${inSuperset ? '<span class="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/20 text-cyan-300">Superset</span>' : ''}
             </div>
             <div class="flex items-center gap-1">
-              <button type="button" onclick="moveRoutineDraftItem(${idx}, -1)" class="px-2 py-1 rounded bg-[#14142B] text-slate-300 text-xs">↑</button>
-              <button type="button" onclick="moveRoutineDraftItem(${idx}, 1)" class="px-2 py-1 rounded bg-[#14142B] text-slate-300 text-xs">↓</button>
-              ${next ? `<button type="button" onclick="toggleSupersetWithNext(${idx})" class="px-2 py-1 rounded bg-cyan-500/15 text-cyan-300 text-xs">${linkedNext ? 'Délier' : 'Lier en Superset'}</button>` : ''}
-              <button type="button" onclick="removeRoutineDraftItem(${idx})" class="px-2 py-1 rounded bg-rose-500/15 text-rose-300 text-xs">✕</button>
+              <button type="button" onclick="moveRoutineDraftItem(${idx}, -1)" class="px-2 py-1 rounded bg-[#14142B] text-slate-300 hover:text-white text-xs" title="Monter">↑</button>
+              <button type="button" onclick="moveRoutineDraftItem(${idx}, 1)" class="px-2 py-1 rounded bg-[#14142B] text-slate-300 hover:text-white text-xs" title="Descendre">↓</button>
+              ${next ? `<button type="button" onclick="toggleSupersetWithNext(${idx})" class="px-2 py-1 rounded bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 text-xs">${linkedNext ? 'Délier' : 'Lier en Superset'}</button>` : ''}
+              <button type="button" onclick="removeRoutineDraftItem(${idx})" class="px-2 py-1 rounded bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 text-xs" title="Retirer">✕</button>
             </div>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-            <input type="number" value="${escapeHtml(it.target_sets ?? 3)}" onchange="updateRoutineDraftField(${idx}, 'target_sets', this.value)" placeholder="Séries" class="px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
-            <input type="number" value="${escapeHtml(it.target_reps_min ?? 8)}" onchange="updateRoutineDraftField(${idx}, 'target_reps_min', this.value)" placeholder="Reps min" class="px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
-            <input type="number" value="${escapeHtml(it.target_reps_max ?? 12)}" onchange="updateRoutineDraftField(${idx}, 'target_reps_max', this.value)" placeholder="Reps max" class="px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
-            <input type="number" step="0.5" value="${escapeHtml(it.target_weight_kg ?? '')}" onchange="updateRoutineDraftField(${idx}, 'target_weight_kg', this.value)" placeholder="Poids (kg)" class="px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
-            <input type="number" value="${escapeHtml(it.rest_sec ?? 90)}" onchange="updateRoutineDraftField(${idx}, 'rest_sec', this.value)" placeholder="Repos (s)" class="px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">Séries</label>
+              <input type="number" min="1" value="${escapeHtml(it.target_sets ?? 3)}" onchange="updateRoutineDraftField(${idx}, 'target_sets', this.value)" class="w-full px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">${minLabel}</label>
+              <input type="number" min="1" value="${escapeHtml(minVal)}" onchange="updateRoutineDraftField(${idx}, '${minField}', this.value)" class="w-full px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">${maxLabel}</label>
+              <input type="number" min="1" value="${escapeHtml(maxVal)}" onchange="updateRoutineDraftField(${idx}, '${maxField}', this.value)" class="w-full px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">Poids (kg)</label>
+              <input type="number" step="0.5" min="0" value="${escapeHtml(it.target_weight_kg ?? '')}" placeholder="PDC" onchange="updateRoutineDraftField(${idx}, 'target_weight_kg', this.value)" class="w-full px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">Repos (s)</label>
+              <input type="number" min="0" value="${escapeHtml(it.rest_sec ?? 90)}" onchange="updateRoutineDraftField(${idx}, 'rest_sec', this.value)" class="w-full px-2 py-1.5 rounded-lg bg-[#14142B] border border-[#25254A] text-white" />
+            </div>
           </div>
         </div>
       `;
     }).join('');
 
     container.innerHTML = `
-      <div class="bg-[#14142B] border border-[#25254A] rounded-2xl p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-base font-bold text-white">Édition : ${escapeHtml(routine?.name || 'Routine')}</h3>
+      <div class="bg-[#14142B] border border-[#25254A] rounded-2xl p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-base font-bold text-white">${isNew ? 'Nouvelle routine de musculation' : 'Modifier la routine'}</h3>
           <div class="flex items-center gap-2">
-            <button type="button" onclick="switchStrengthSubtab('catalog')" class="px-3 py-1.5 rounded-xl text-xs bg-[#1E1E38] text-violet-300 border border-violet-500/30">+ Ajouter depuis le catalogue</button>
-            <button type="button" onclick="closeRoutineEditor()" class="px-3 py-1.5 rounded-xl text-xs bg-[#1E1E38] text-slate-300">Annuler</button>
-            <button type="button" onclick="saveRoutineDraftItems()" class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white">Enregistrer</button>
+            <button type="button" onclick="closeRoutineEditor()" class="px-3.5 py-2 rounded-xl text-xs bg-[#1E1E38] text-slate-300 hover:text-white">Annuler</button>
+            <button type="button" onclick="saveRoutineDraftItems()" ${strengthRoutinesState.saving ? 'disabled' : ''} class="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white disabled:opacity-50">${strengthRoutinesState.saving ? 'Enregistrement...' : 'Enregistrer la routine'}</button>
           </div>
         </div>
-        <div id="strength-routine-rows" class="space-y-2"></div>
+
+        <div id="strength-routine-error" class="hidden px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label class="block text-slate-300 mb-1">Nom de la routine *</label>
+            <input type="text" value="${escapeHtml(strengthRoutinesState.draftName)}" oninput="setRoutineDraftMeta('name', this.value)" placeholder="Ex : Full Body Maison, Haut du corps + Avant-bras" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] focus:border-[#7C3AED] text-white outline-none" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Description (optionnel)</label>
+            <input type="text" value="${escapeHtml(strengthRoutinesState.draftDescription)}" oninput="setRoutineDraftMeta('description', this.value)" placeholder="Ex : 3× par semaine, haltères + poids du corps" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] focus:border-[#7C3AED] text-white outline-none" />
+          </div>
+        </div>
+
+        <div class="bg-[#1A1A34] border border-[#25254A] rounded-xl p-3.5 space-y-2.5">
+          <div class="text-xs font-semibold text-violet-200">Ajouter un exercice à la suite</div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="search" value="${escapeHtml(strengthRoutinesState.pickerSearch)}" oninput="setRoutinePickerSearch(this.value)" placeholder="Filtrer par nom ou muscle..." class="sm:w-56 px-3 py-2 rounded-xl bg-[#14142B] border border-[#25254A] text-xs text-white outline-none" />
+            <select id="strength-routine-picker-select" class="flex-1 px-3 py-2 rounded-xl bg-[#14142B] border border-[#25254A] text-xs text-white outline-none"></select>
+            <button type="button" onclick="addExerciseToRoutineDraftById()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-violet-600/30 hover:bg-violet-600/45 text-violet-100 border border-violet-500/40 shrink-0">+ Ajouter</button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>Suite d'exercices (${strengthRoutinesState.draftItems.length})</span>
+            <span>Glissez ⠿ ou utilisez ↑/↓ pour ordonner</span>
+          </div>
+          <div id="strength-routine-rows" class="space-y-2"></div>
+        </div>
       </div>
     `;
+    const errEl = document.getElementById('strength-routine-error');
+    if (errEl && strengthRoutinesState.errorMsg) {
+      errEl.textContent = strengthRoutinesState.errorMsg;
+      errEl.classList.remove('hidden');
+    }
+    renderRoutinePickerOptions();
     const rowsEl = document.getElementById('strength-routine-rows');
-    if (rowsEl) rowsEl.innerHTML = rowsHtml || '<p class="text-xs text-slate-400">Aucun exercice. Ajoutez-en depuis le catalogue.</p>';
+    if (rowsEl) rowsEl.innerHTML = rowsHtml || '<p class="text-xs text-slate-400 bg-[#1E1E38]/50 border border-dashed border-[#25254A] rounded-xl p-6 text-center">Aucun exercice dans cette routine. Sélectionnez un exercice ci-dessus et cliquez sur « + Ajouter ».</p>';
     return;
   }
 
@@ -277,31 +527,46 @@ function renderStrengthRoutines() {
     ? strengthRoutinesState.routines.map((r) => {
         const items = r.items || [];
         const duration = estimateRoutineDurationMin(r);
+        const previewHtml = items.length
+          ? `<ol class="text-xs text-slate-300 space-y-1 list-decimal list-inside">${items.slice(0, 5).map((it) => `<li class="truncate">${escapeHtml(it.exercise_name || 'Exercice')} <span class="text-slate-500">(${escapeHtml(it.target_sets || 3)}×)</span></li>`).join('')}${items.length > 5 ? `<li class="text-slate-500 list-none">+ ${items.length - 5} autre(s)...</li>` : ''}</ol>`
+          : '<p class="text-xs text-slate-500 italic">Aucun exercice configuré</p>';
+
         return `
-          <article class="bg-[#14142B] border border-[#25254A] rounded-2xl p-5 flex flex-col justify-between gap-4">
-            <div class="space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <h3 class="text-base font-bold text-white">${escapeHtml(r.name)}</h3>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] bg-violet-500/20 text-violet-200">~${escapeHtml(duration)} min</span>
+          <article class="bg-[#14142B] border border-[#25254A] hover:border-violet-500/40 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all">
+            <div class="space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="text-base font-bold text-white">${escapeHtml(r.name)}</h3>
+                  ${r.description ? `<p class="text-xs text-slate-400 mt-0.5">${escapeHtml(r.description)}</p>` : ''}
+                </div>
+                <span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] bg-violet-500/20 text-violet-200">~${escapeHtml(duration)} min</span>
               </div>
-              <p class="text-xs text-slate-400">${escapeHtml(items.length)} exercice(s)</p>
+              <div class="text-[11px] text-slate-400">${escapeHtml(items.length)} exercice(s)</div>
+              ${previewHtml}
             </div>
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="startStrengthSession('${escapeHtml(r.id)}')" class="flex-1 px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white">Démarrer la séance</button>
-              <button type="button" onclick="openRoutineEditor('${escapeHtml(r.id)}')" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-[#1E1E38] text-slate-200 border border-[#25254A] hover:border-violet-500/40">Modifier</button>
+            <div class="flex items-center gap-2 pt-2 border-t border-[#25254A]">
+              <button type="button" onclick="startStrengthSession('${escapeHtml(r.id)}')" class="flex-1 px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white">Démarrer</button>
+              <button type="button" onclick="openRoutineEditor('${escapeHtml(r.id)}')" class="px-3 py-2 rounded-xl text-xs font-medium bg-[#1E1E38] text-slate-200 border border-[#25254A] hover:border-violet-500/40">Modifier</button>
+              <button type="button" onclick="deleteStrengthRoutine('${escapeHtml(r.id)}')" class="px-2.5 py-2 rounded-xl text-xs bg-rose-500/10 text-rose-300 hover:bg-rose-500/20" title="Supprimer">✕</button>
             </div>
           </article>
         `;
       }).join('')
-    : `<div class="col-span-full bg-[#14142B] border border-[#25254A] rounded-2xl p-8 text-center space-y-3">
+    : `<div class="col-span-full bg-[#14142B] border border-[#25254A] rounded-2xl p-8 text-center space-y-4">
          <p class="text-sm text-slate-300">Aucune routine de musculation configurée.</p>
-         <button type="button" onclick="seedDefaultFullBodyRoutine()" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white">Charger la séance Full Body</button>
+         <div class="flex flex-wrap items-center justify-center gap-3">
+           <button type="button" onclick="openNewRoutineBuilder()" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white">+ Créer ma routine</button>
+           <button type="button" onclick="seedDefaultFullBodyRoutine()" class="px-4 py-2.5 rounded-xl text-xs font-medium bg-[#1E1E38] text-violet-200 border border-violet-500/30 hover:bg-[#26264A]">Charger la séance Full Body</button>
+         </div>
        </div>`;
 
   container.innerHTML = `
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-base font-bold text-white">Mes Routines</h2>
-      <button type="button" onclick="seedDefaultFullBodyRoutine()" class="px-3 py-1.5 rounded-xl text-xs bg-[#1E1E38] text-violet-200 border border-violet-500/30 hover:bg-[#26264A]">Charger la séance Full Body</button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="openNewRoutineBuilder()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white shadow-sm hover:opacity-95">+ Nouvelle routine</button>
+        <button type="button" onclick="seedDefaultFullBodyRoutine()" class="px-3 py-2 rounded-xl text-xs bg-[#1E1E38] text-violet-200 border border-violet-500/30 hover:bg-[#26264A]">Charger la séance Full Body</button>
+      </div>
     </div>
     <div id="strength-routines-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
   `;
@@ -314,10 +579,15 @@ window.switchStrengthSubtab = switchStrengthSubtab;
 window.initStrengthTab = initStrengthTab;
 window.loadStrengthRoutines = loadStrengthRoutines;
 window.seedDefaultFullBodyRoutine = seedDefaultFullBodyRoutine;
+window.deleteStrengthRoutine = deleteStrengthRoutine;
 window.startStrengthSession = startStrengthSession;
 window.quickStartStrengthSession = quickStartStrengthSession;
+window.openNewRoutineBuilder = openNewRoutineBuilder;
 window.openRoutineEditor = openRoutineEditor;
 window.closeRoutineEditor = closeRoutineEditor;
+window.setRoutineDraftMeta = setRoutineDraftMeta;
+window.setRoutinePickerSearch = setRoutinePickerSearch;
+window.addExerciseToRoutineDraftById = addExerciseToRoutineDraftById;
 window.reorderDraftItems = reorderDraftItems;
 window.moveRoutineDraftItem = moveRoutineDraftItem;
 window.handleRoutineDragStart = handleRoutineDragStart;
