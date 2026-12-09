@@ -38,11 +38,19 @@ def _sanitize(val: Optional[str]) -> Optional[str]:
 
 class ExerciseCreateInput(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
-    primary_muscle: str = Field(..., min_length=1, max_length=60)
+    muscles: Optional[List[str]] = None
+    primary_muscle: Optional[str] = Field(None, min_length=1, max_length=200)
     secondary_muscles: List[str] = Field(default_factory=list)
     equipment: str = Field("bodyweight", min_length=1, max_length=60)
     load_mode: str = Field("total_kg", pattern="^(total_kg|per_hand_kg|bodyweight)$")
     metric_type: str = Field("reps", pattern="^(reps|reps_per_side|duration_sec)$")
+    default_sets: int = Field(3, ge=1, le=30)
+    default_reps_min: Optional[int] = Field(None, ge=1, le=500)
+    default_reps_max: Optional[int] = Field(None, ge=1, le=500)
+    default_duration_sec_min: Optional[int] = Field(None, ge=1, le=7200)
+    default_duration_sec_max: Optional[int] = Field(None, ge=1, le=7200)
+    default_weight_kg: Optional[float] = Field(None, ge=0, le=1000)
+    default_rest_sec: int = Field(90, ge=0, le=3600)
     notes: Optional[str] = Field(None, max_length=500)
 
     @field_validator("name", "primary_muscle", "equipment", "notes", mode="before")
@@ -53,11 +61,19 @@ class ExerciseCreateInput(BaseModel):
 
 class ExerciseUpdateInput(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=120)
-    primary_muscle: Optional[str] = Field(None, min_length=1, max_length=60)
+    muscles: Optional[List[str]] = None
+    primary_muscle: Optional[str] = Field(None, min_length=1, max_length=200)
     secondary_muscles: Optional[List[str]] = None
     equipment: Optional[str] = Field(None, min_length=1, max_length=60)
     load_mode: Optional[str] = Field(None, pattern="^(total_kg|per_hand_kg|bodyweight)$")
     metric_type: Optional[str] = Field(None, pattern="^(reps|reps_per_side|duration_sec)$")
+    default_sets: Optional[int] = Field(None, ge=1, le=30)
+    default_reps_min: Optional[int] = Field(None, ge=1, le=500)
+    default_reps_max: Optional[int] = Field(None, ge=1, le=500)
+    default_duration_sec_min: Optional[int] = Field(None, ge=1, le=7200)
+    default_duration_sec_max: Optional[int] = Field(None, ge=1, le=7200)
+    default_weight_kg: Optional[float] = Field(None, ge=0, le=1000)
+    default_rest_sec: Optional[int] = Field(None, ge=0, le=3600)
     notes: Optional[str] = Field(None, max_length=500)
 
     @field_validator("name", "primary_muscle", "equipment", "notes", mode="before")
@@ -190,11 +206,18 @@ def create_exercise(
     import json
 
     data = payload.model_dump()
-    pm = data.pop("primary_muscle", "")
-    prim_list = pm if isinstance(pm, list) else ([m.strip() for m in str(pm).split(",") if m.strip()] if pm else [])
-    data["muscle_groups_primary"] = json.dumps(prim_list, ensure_ascii=False)
+    muscles = data.pop("muscles", None)
+    pm = data.pop("primary_muscle", None)
     sec = data.pop("secondary_muscles", [])
-    sec_list = sec if isinstance(sec, list) else ([m.strip() for m in str(sec).split(",") if m.strip()] if sec else [])
+    if muscles is not None:
+        prim_list = [_sanitize(str(m).strip()) for m in muscles if str(m).strip()]
+        sec_list = []
+    else:
+        prim_list = pm if isinstance(pm, list) else ([m.strip() for m in str(pm).split(",") if m.strip()] if pm else [])
+        sec_list = sec if isinstance(sec, list) else ([m.strip() for m in str(sec).split(",") if m.strip()] if sec else [])
+    if not prim_list:
+        prim_list = ["Général"]
+    data["muscle_groups_primary"] = json.dumps(prim_list, ensure_ascii=False)
     data["muscle_groups_secondary"] = json.dumps(sec_list, ensure_ascii=False)
     data["cues"] = data.pop("notes", None)
     ex_id = db.strength.create_exercise(user_id=current_user.id, data=data)
@@ -211,6 +234,13 @@ def update_exercise(
     import json
 
     updates = payload.model_dump(exclude_unset=True)
+    if "muscles" in updates:
+        muscles = updates.pop("muscles")
+        if muscles is not None:
+            prim_list = [_sanitize(str(m).strip()) for m in muscles if str(m).strip()]
+            updates["muscle_groups_primary"] = json.dumps(prim_list or ["Général"], ensure_ascii=False)
+            if "secondary_muscles" not in updates:
+                updates["muscle_groups_secondary"] = json.dumps([], ensure_ascii=False)
     if "primary_muscle" in updates:
         pm = updates.pop("primary_muscle")
         prim_list = pm if isinstance(pm, list) else ([m.strip() for m in str(pm).split(",") if m.strip()] if pm else [])

@@ -13,11 +13,30 @@ const STRENGTH_MUSCLE_GROUPS = [
   'Abdos/Gainage',
 ];
 
+const STRENGTH_EXERCISE_MUSCLES = [
+  'Quadriceps',
+  'Fessiers',
+  'Ischio-jambiers',
+  'Mollets',
+  'Pectoraux',
+  'Grand dorsal',
+  'Dos / Rhomboïdes',
+  'Épaules',
+  'Biceps',
+  'Triceps',
+  'Avant-bras',
+  'Abdos / Gainage',
+  'Lombaires',
+  'Trapèzes',
+  'Full Body',
+];
+
 const strengthCatalogState = {
   exercises: [],
   search: '',
   muscleFilter: 'Tous',
   editingId: null,
+  selectedMuscles: [],
 };
 
 function escapeHtml(val) {
@@ -90,7 +109,14 @@ async function apiCatalogJson(url, options = {}) {
   if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   const res = await window.apiFetch(url, { ...options, headers });
   if (res && typeof res.json === 'function') {
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      const detail = errData?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d) => d?.msg || JSON.stringify(d)).join(', ')
+        : (detail || errData?.message || `HTTP ${res.status}`);
+      throw new Error(msg);
+    }
     return res.json();
   }
   return res;
@@ -138,11 +164,12 @@ function renderStrengthCatalog() {
 
   const cardsHtml = filtered.length
     ? filtered.map((ex) => {
-        const primary = parseMuscleList(ex.muscle_groups_primary ?? ex.primary_muscles).map((m) =>
+        const mergedMuscles = Array.from(new Set([
+          ...parseMuscleList(ex.muscle_groups_primary ?? ex.primary_muscles),
+          ...parseMuscleList(ex.muscle_groups_secondary ?? ex.secondary_muscles),
+        ]));
+        const musclesHtml = mergedMuscles.map((m) =>
           `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-violet-500/20 text-violet-200 border border-violet-500/30">${escapeHtml(m)}</span>`
-        ).join('');
-        const secondary = parseMuscleList(ex.muscle_groups_secondary ?? ex.secondary_muscles).map((m) =>
-          `<span class="px-2 py-0.5 rounded-md text-[11px] bg-[#1E1E38] text-slate-400 border border-[#25254A]">${escapeHtml(m)}</span>`
         ).join('');
         const isCustom = ex.is_public !== undefined ? !ex.is_public : Boolean(ex.is_custom || !ex.is_system);
         const customActions = isCustom
@@ -159,7 +186,7 @@ function renderStrengthCatalog() {
                 <h3 class="text-sm font-semibold text-slate-100 leading-snug">${escapeHtml(ex.name)}</h3>
                 <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">${escapeHtml(formatMetricBadge(ex))}</span>
               </div>
-              <div class="flex flex-wrap gap-1.5">${primary}${secondary}</div>
+              <div class="flex flex-wrap gap-1.5">${musclesHtml}</div>
               <div class="text-xs text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span>${escapeHtml(formatDefaultPrescription(ex))}</span>
                 <span class="text-slate-500">•</span>
@@ -214,8 +241,10 @@ function openStrengthExerciseModal(exerciseId) {
 
   const isDuration = ex?.metric_type === 'duration_sec' || ex?.metric_type === 'duration';
   const isPerSide = ex?.metric_type === 'reps_per_side';
-  const primStr = parseMuscleList(ex?.muscle_groups_primary ?? ex?.primary_muscles).join(', ');
-  const secStr = parseMuscleList(ex?.muscle_groups_secondary ?? ex?.secondary_muscles).join(', ');
+  strengthCatalogState.selectedMuscles = Array.from(new Set([
+    ...parseMuscleList(ex?.muscle_groups_primary ?? ex?.primary_muscles),
+    ...parseMuscleList(ex?.muscle_groups_secondary ?? ex?.secondary_muscles),
+  ]));
   root.innerHTML = `
     <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
       <div class="bg-[#14142B] border border-[#25254A] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4">
@@ -224,19 +253,17 @@ function openStrengthExerciseModal(exerciseId) {
           <button type="button" onclick="closeStrengthExerciseModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#26264A]">✕</button>
         </div>
         <form onsubmit="saveStrengthExerciseForm(event)" class="space-y-3 text-xs">
+          <div id="strength-ex-form-error" class="hidden p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs"></div>
           <div>
             <label class="block text-slate-300 mb-1">Nom *</label>
             <input name="name" required value="${escapeHtml(ex?.name || '')}" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
           </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-slate-300 mb-1">Muscles primaires (virgules)</label>
-              <input name="primary_muscles" value="${escapeHtml(primStr)}" placeholder="Pectoraux, Triceps" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
-            </div>
-            <div>
-              <label class="block text-slate-300 mb-1">Muscles secondaires</label>
-              <input name="secondary_muscles" value="${escapeHtml(secStr)}" placeholder="Épaules" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
-            </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Muscles sollicités</label>
+            <select id="strength-ex-muscle-select" onchange="addStrengthExerciseMuscle(this.value); this.value='';" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white">
+              <option value="">-- Ajouter un muscle --</option>
+            </select>
+            <div id="strength-ex-muscles-chips" class="flex flex-wrap gap-1.5 mt-2"></div>
           </div>
           <div class="grid grid-cols-3 gap-3">
             <div>
@@ -288,7 +315,7 @@ function openStrengthExerciseModal(exerciseId) {
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeStrengthExerciseModal()" class="px-4 py-2 rounded-xl bg-[#1E1E38] text-slate-300">Annuler</button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white font-semibold">Enregistrer</button>
+            <button type="submit" id="strength-ex-submit-btn" class="px-4 py-2 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#2563FF] text-white font-semibold disabled:opacity-50">Enregistrer</button>
           </div>
         </form>
       </div>
@@ -296,6 +323,42 @@ function openStrengthExerciseModal(exerciseId) {
   `;
   const loadSel = document.getElementById('strength-ex-load-mode');
   if (loadSel) loadSel.value = ex?.load_mode || 'total_kg';
+  const muscleSel = document.getElementById('strength-ex-muscle-select');
+  if (muscleSel) {
+    STRENGTH_EXERCISE_MUSCLES.forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      muscleSel.appendChild(opt);
+    });
+  }
+  renderStrengthExerciseMuscleChips();
+}
+
+function renderStrengthExerciseMuscleChips() {
+  const container = document.getElementById('strength-ex-muscles-chips');
+  if (!container) return;
+  if (!strengthCatalogState.selectedMuscles.length) {
+    container.innerHTML = '<span class="text-[11px] text-slate-500">Aucun muscle sélectionné (optionnel)</span>';
+    return;
+  }
+  container.innerHTML = strengthCatalogState.selectedMuscles.map((m) =>
+    `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-violet-500/20 text-violet-200 border border-violet-500/30">${escapeHtml(m)}<button type="button" onclick="removeStrengthExerciseMuscle('${escapeHtml(m)}')" class="ml-0.5 text-violet-300 hover:text-white leading-none" aria-label="Retirer ${escapeHtml(m)}">×</button></span>`
+  ).join('');
+}
+
+function addStrengthExerciseMuscle(muscle) {
+  const m = String(muscle || '').trim();
+  if (!m) return;
+  if (!strengthCatalogState.selectedMuscles.includes(m)) {
+    strengthCatalogState.selectedMuscles.push(m);
+    renderStrengthExerciseMuscleChips();
+  }
+}
+
+function removeStrengthExerciseMuscle(muscle) {
+  strengthCatalogState.selectedMuscles = strengthCatalogState.selectedMuscles.filter((m) => m !== muscle);
+  renderStrengthExerciseMuscleChips();
 }
 
 function closeStrengthExerciseModal() {
@@ -311,14 +374,12 @@ async function saveStrengthExerciseForm(event) {
   const isDuration = metricType === 'duration_sec';
   const minVal = Number(fd.get('default_min')) || (isDuration ? 30 : 8);
   const maxVal = Number(fd.get('default_max')) || minVal;
-  const splitCsv = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
   const weightRaw = fd.get('default_weight_kg');
-  const primaryList = splitCsv(fd.get('primary_muscles'));
+  const muscles = [...strengthCatalogState.selectedMuscles];
 
   const payload = {
     name: String(fd.get('name') || '').trim(),
-    primary_muscle: primaryList.join(', ') || 'Général',
-    secondary_muscles: splitCsv(fd.get('secondary_muscles')),
+    muscles: muscles.length ? muscles : ['Général'],
     equipment: String(fd.get('equipment') || '').trim() || 'bodyweight',
     metric_type: metricType,
     load_mode: fd.get('load_mode') || 'total_kg',
@@ -336,10 +397,35 @@ async function saveStrengthExerciseForm(event) {
   const url = id ? `/api/strength/exercises/${encodeURIComponent(id)}` : '/api/strength/exercises';
   const method = id ? 'PUT' : 'POST';
 
-  await apiCatalogJson(url, { method, body: JSON.stringify(payload) });
-  closeStrengthExerciseModal();
-  await loadStrengthCatalog();
-  if (typeof window.showToast === 'function') window.showToast('Exercice enregistré', 'success');
+  const submitBtn = document.getElementById('strength-ex-submit-btn');
+  const errBox = document.getElementById('strength-ex-form-error');
+  if (errBox) {
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
+  }
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Enregistrement...';
+  }
+
+  try {
+    await apiCatalogJson(url, { method, body: JSON.stringify(payload) });
+    closeStrengthExerciseModal();
+    await loadStrengthCatalog();
+    if (typeof window.showToast === 'function') window.showToast('Exercice enregistré', 'success');
+  } catch (err) {
+    const msg = err?.message || 'Erreur lors de l\'enregistrement';
+    if (errBox) {
+      errBox.textContent = msg;
+      errBox.classList.remove('hidden');
+    }
+    if (typeof window.showToast === 'function') window.showToast(msg, 'error');
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Enregistrer';
+    }
+  }
 }
 
 async function deleteStrengthExercise(exerciseId) {
@@ -355,7 +441,10 @@ function quickAddExerciseToRoutine(exerciseId) {
 }
 
 window.STRENGTH_MUSCLE_GROUPS = STRENGTH_MUSCLE_GROUPS;
+window.STRENGTH_EXERCISE_MUSCLES = STRENGTH_EXERCISE_MUSCLES;
 window.strengthCatalogState = strengthCatalogState;
+window.addStrengthExerciseMuscle = addStrengthExerciseMuscle;
+window.removeStrengthExerciseMuscle = removeStrengthExerciseMuscle;
 window.filterStrengthExercises = filterStrengthExercises;
 window.loadStrengthCatalog = loadStrengthCatalog;
 window.renderStrengthCatalog = renderStrengthCatalog;

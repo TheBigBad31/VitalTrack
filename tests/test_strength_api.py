@@ -257,3 +257,56 @@ def test_strength_e2e_muscles_scoping_fk_and_atomic_replace(tmp_path):
         assert muscles_by_name["Avant-bras"]["effective_sets"] == 0.5
     finally:
         app.dependency_overrides.clear()
+
+
+def test_strength_create_and_update_exercise_with_muscles_and_defaults(tmp_path):
+    import json
+    from src.db import Database
+
+    db = Database(str(tmp_path / "test_ex.db"))
+    client = _make_client(db, user_id=1)
+    try:
+        res = client.post(
+            "/api/strength/exercises",
+            json={
+                "name": "Développé couché haltères",
+                "muscles": ["Pectoraux", "Triceps", "Épaules"],
+                "equipment": "Haltères",
+                "metric_type": "reps",
+                "load_mode": "per_hand_kg",
+                "default_sets": 4,
+                "default_reps_min": 8,
+                "default_reps_max": 12,
+                "default_weight_kg": 22.5,
+                "default_rest_sec": 90,
+                "notes": "Coudes à 45 degrés",
+            },
+        )
+        assert res.status_code == 201
+        created = res.json()
+        assert created["name"] == "Développé couché haltères"
+        assert json.loads(created["muscle_groups_primary"]) == ["Pectoraux", "Triceps", "Épaules"]
+        assert json.loads(created["muscle_groups_secondary"]) == []
+        assert created["default_sets"] == 4
+        assert created["default_reps_min"] == 8
+        assert created["default_reps_max"] == 12
+        assert created["default_weight_kg"] == 22.5
+        assert created["default_rest_sec"] == 90
+        assert created["cues"] == "Coudes à 45 degrés"
+
+        upd = client.put(
+            f"/api/strength/exercises/{created['id']}",
+            json={
+                "muscles": ["Pectoraux", "Grand dorsal"],
+                "default_sets": 5,
+                "default_rest_sec": 120,
+            },
+        )
+        assert upd.status_code == 200
+        updated = upd.json()
+        assert json.loads(updated["muscle_groups_primary"]) == ["Pectoraux", "Grand dorsal"]
+        assert json.loads(updated["muscle_groups_secondary"]) == []
+        assert updated["default_sets"] == 5
+        assert updated["default_rest_sec"] == 120
+    finally:
+        app.dependency_overrides.clear()
