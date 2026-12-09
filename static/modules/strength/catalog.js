@@ -30,19 +30,36 @@ function escapeHtml(val) {
     .replace(/'/g, '&#39;');
 }
 
+function parseMuscleList(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.map((m) => String(m).trim()).filter(Boolean);
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) return parsed.map((m) => String(m).trim()).filter(Boolean);
+      } catch (_) {}
+    }
+    return trimmed.split(',').map((m) => m.trim()).filter(Boolean);
+  }
+  return [];
+}
+
 function formatMetricBadge(ex) {
-  if (ex.metric_type === 'duration') return 'gainage (s)';
-  if (ex.load_mode === 'unilateral') return 'unilatéral /bras';
-  if (ex.load_mode === 'per_hand') return 'kg/main';
+  if (ex.metric_type === 'duration_sec' || ex.metric_type === 'duration') return 'gainage (s)';
+  if (ex.metric_type === 'reps_per_side' || ex.load_mode === 'unilateral') return 'unilatéral /bras';
+  if (ex.load_mode === 'per_hand_kg' || ex.load_mode === 'per_hand') return 'kg/main';
   if (ex.load_mode === 'bodyweight') return 'poids du corps';
   return 'kg total';
 }
 
 function formatDefaultPrescription(ex) {
   const sets = ex.default_sets || 3;
-  if (ex.metric_type === 'duration') {
-    const dMin = ex.default_duration_min || 30;
-    const dMax = ex.default_duration_max || dMin;
+  if (ex.metric_type === 'duration_sec' || ex.metric_type === 'duration') {
+    const dMin = ex.default_duration_sec_min ?? ex.default_duration_min ?? 30;
+    const dMax = ex.default_duration_sec_max ?? ex.default_duration_max ?? dMin;
     const range = dMin === dMax ? `${dMin}s` : `${dMin}-${dMax}s`;
     return `${sets} × ${range}`;
   }
@@ -56,8 +73,8 @@ function filterStrengthExercises(exercises, search, muscleFilter) {
   const q = (search || '').trim().toLowerCase();
   const mf = (muscleFilter || 'Tous').toLowerCase();
   return (exercises || []).filter((ex) => {
-    const primary = Array.isArray(ex.primary_muscles) ? ex.primary_muscles : [];
-    const secondary = Array.isArray(ex.secondary_muscles) ? ex.secondary_muscles : [];
+    const primary = parseMuscleList(ex.muscle_groups_primary ?? ex.primary_muscles);
+    const secondary = parseMuscleList(ex.muscle_groups_secondary ?? ex.secondary_muscles);
     const allMuscles = [...primary, ...secondary].map((m) => String(m).toLowerCase());
     if (mf !== 'tous' && !allMuscles.some((m) => m.includes(mf) || mf.includes(m))) {
       return false;
@@ -121,13 +138,13 @@ function renderStrengthCatalog() {
 
   const cardsHtml = filtered.length
     ? filtered.map((ex) => {
-        const primary = (ex.primary_muscles || []).map((m) =>
+        const primary = parseMuscleList(ex.muscle_groups_primary ?? ex.primary_muscles).map((m) =>
           `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-violet-500/20 text-violet-200 border border-violet-500/30">${escapeHtml(m)}</span>`
         ).join('');
-        const secondary = (ex.secondary_muscles || []).map((m) =>
+        const secondary = parseMuscleList(ex.muscle_groups_secondary ?? ex.secondary_muscles).map((m) =>
           `<span class="px-2 py-0.5 rounded-md text-[11px] bg-[#1E1E38] text-slate-400 border border-[#25254A]">${escapeHtml(m)}</span>`
         ).join('');
-        const isCustom = ex.is_custom || !ex.is_system;
+        const isCustom = ex.is_public !== undefined ? !ex.is_public : Boolean(ex.is_custom || !ex.is_system);
         const customActions = isCustom
           ? `<button type="button" onclick="openStrengthExerciseModal('${escapeHtml(ex.id)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#26264A]" title="Modifier"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
              <button type="button" onclick="deleteStrengthExercise('${escapeHtml(ex.id)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10" title="Supprimer"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`
@@ -195,7 +212,10 @@ function openStrengthExerciseModal(exerciseId) {
   const root = document.getElementById('strength-exercise-modal-root');
   if (!root) return;
 
-  const isDuration = ex?.metric_type === 'duration';
+  const isDuration = ex?.metric_type === 'duration_sec' || ex?.metric_type === 'duration';
+  const isPerSide = ex?.metric_type === 'reps_per_side';
+  const primStr = parseMuscleList(ex?.muscle_groups_primary ?? ex?.primary_muscles).join(', ');
+  const secStr = parseMuscleList(ex?.muscle_groups_secondary ?? ex?.secondary_muscles).join(', ');
   root.innerHTML = `
     <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
       <div class="bg-[#14142B] border border-[#25254A] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4">
@@ -211,11 +231,11 @@ function openStrengthExerciseModal(exerciseId) {
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-slate-300 mb-1">Muscles primaires (virgules)</label>
-              <input name="primary_muscles" value="${escapeHtml((ex?.primary_muscles || []).join(', '))}" placeholder="Pectoraux, Triceps" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
+              <input name="primary_muscles" value="${escapeHtml(primStr)}" placeholder="Pectoraux, Triceps" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
             </div>
             <div>
               <label class="block text-slate-300 mb-1">Muscles secondaires</label>
-              <input name="secondary_muscles" value="${escapeHtml((ex?.secondary_muscles || []).join(', '))}" placeholder="Épaules" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
+              <input name="secondary_muscles" value="${escapeHtml(secStr)}" placeholder="Épaules" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
             </div>
           </div>
           <div class="grid grid-cols-3 gap-3">
@@ -226,16 +246,16 @@ function openStrengthExerciseModal(exerciseId) {
             <div>
               <label class="block text-slate-300 mb-1">Métrique</label>
               <select name="metric_type" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white">
-                <option value="reps" ${!isDuration ? 'selected' : ''}>Répétitions</option>
-                <option value="duration" ${isDuration ? 'selected' : ''}>Durée (s)</option>
+                <option value="reps" ${!isDuration && !isPerSide ? 'selected' : ''}>Répétitions</option>
+                <option value="reps_per_side" ${isPerSide ? 'selected' : ''}>Reps / côté</option>
+                <option value="duration_sec" ${isDuration ? 'selected' : ''}>Durée (s)</option>
               </select>
             </div>
             <div>
               <label class="block text-slate-300 mb-1">Mode charge</label>
               <select name="load_mode" id="strength-ex-load-mode" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white">
-                <option value="bilateral">Bilatéral (kg)</option>
-                <option value="per_hand">kg / main</option>
-                <option value="unilateral">Unilatéral / bras</option>
+                <option value="total_kg">Total (kg)</option>
+                <option value="per_hand_kg">kg / main</option>
                 <option value="bodyweight">Poids du corps</option>
               </select>
             </div>
@@ -247,11 +267,11 @@ function openStrengthExerciseModal(exerciseId) {
             </div>
             <div>
               <label class="block text-slate-300 mb-1">Min</label>
-              <input type="number" name="default_min" min="1" value="${escapeHtml(isDuration ? (ex?.default_duration_min ?? 30) : (ex?.default_reps_min ?? 8))}" class="w-full px-2.5 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
+              <input type="number" name="default_min" min="1" value="${escapeHtml(isDuration ? (ex?.default_duration_sec_min ?? ex?.default_duration_min ?? 30) : (ex?.default_reps_min ?? 8))}" class="w-full px-2.5 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
             </div>
             <div>
               <label class="block text-slate-300 mb-1">Max</label>
-              <input type="number" name="default_max" min="1" value="${escapeHtml(isDuration ? (ex?.default_duration_max ?? 45) : (ex?.default_reps_max ?? 12))}" class="w-full px-2.5 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
+              <input type="number" name="default_max" min="1" value="${escapeHtml(isDuration ? (ex?.default_duration_sec_max ?? ex?.default_duration_max ?? 45) : (ex?.default_reps_max ?? 12))}" class="w-full px-2.5 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
             </div>
             <div>
               <label class="block text-slate-300 mb-1">Repos (s)</label>
@@ -275,7 +295,7 @@ function openStrengthExerciseModal(exerciseId) {
     </div>
   `;
   const loadSel = document.getElementById('strength-ex-load-mode');
-  if (loadSel) loadSel.value = ex?.load_mode || 'bilateral';
+  if (loadSel) loadSel.value = ex?.load_mode || 'total_kg';
 }
 
 function closeStrengthExerciseModal() {
@@ -287,27 +307,29 @@ function closeStrengthExerciseModal() {
 async function saveStrengthExerciseForm(event) {
   event.preventDefault();
   const fd = new FormData(event.target);
-  const metricType = fd.get('metric_type');
-  const minVal = Number(fd.get('default_min')) || 8;
+  const metricType = fd.get('metric_type') || 'reps';
+  const isDuration = metricType === 'duration_sec';
+  const minVal = Number(fd.get('default_min')) || (isDuration ? 30 : 8);
   const maxVal = Number(fd.get('default_max')) || minVal;
   const splitCsv = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
   const weightRaw = fd.get('default_weight_kg');
+  const primaryList = splitCsv(fd.get('primary_muscles'));
 
   const payload = {
     name: String(fd.get('name') || '').trim(),
-    primary_muscles: splitCsv(fd.get('primary_muscles')),
+    primary_muscle: primaryList.join(', ') || 'Général',
     secondary_muscles: splitCsv(fd.get('secondary_muscles')),
-    equipment: String(fd.get('equipment') || '').trim() || null,
+    equipment: String(fd.get('equipment') || '').trim() || 'bodyweight',
     metric_type: metricType,
-    load_mode: fd.get('load_mode'),
+    load_mode: fd.get('load_mode') || 'total_kg',
     default_sets: Number(fd.get('default_sets')) || 3,
-    default_reps_min: metricType === 'reps' ? minVal : null,
-    default_reps_max: metricType === 'reps' ? maxVal : null,
-    default_duration_min: metricType === 'duration' ? minVal : null,
-    default_duration_max: metricType === 'duration' ? maxVal : null,
+    default_reps_min: !isDuration ? minVal : null,
+    default_reps_max: !isDuration ? maxVal : null,
+    default_duration_sec_min: isDuration ? minVal : null,
+    default_duration_sec_max: isDuration ? maxVal : null,
     default_weight_kg: weightRaw !== '' ? Number(weightRaw) : null,
     default_rest_sec: Number(fd.get('default_rest_sec')) || 90,
-    cues: String(fd.get('cues') || '').trim() || null,
+    notes: String(fd.get('cues') || '').trim() || null,
   };
 
   const id = strengthCatalogState.editingId;

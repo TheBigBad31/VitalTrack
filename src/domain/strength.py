@@ -148,6 +148,29 @@ def estimate_strength_kcal(
     return round(kcal, 1)
 
 
+def _parse_muscle_list(raw: Any) -> List[str]:
+    """Parse muscle group value from list, JSON array string, or CSV/plain string."""
+    if not raw:
+        return []
+    if isinstance(raw, list):
+        return [str(m).strip() for m in raw if str(m).strip()]
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return []
+        if text.startswith("["):
+            try:
+                import json
+
+                parsed = json.loads(text)
+                if isinstance(parsed, list):
+                    return [str(m).strip() for m in parsed if str(m).strip()]
+            except Exception:
+                pass
+        return [m.strip() for m in text.split(",") if m.strip()]
+    return []
+
+
 def aggregate_muscle_volume(sets: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """Aggregate effective sets and tonnage by primary/secondary muscle group.
 
@@ -170,16 +193,16 @@ def aggregate_muscle_volume(sets: List[Dict[str, Any]]) -> Dict[str, Dict[str, A
             load_mode=s.get("load_mode") or "total_kg",
             metric_type=s.get("metric_type") or "reps",
         )
-        primary = s.get("primary_muscle")
-        if primary:
+        primaries = _parse_muscle_list(s.get("primary_muscle") or s.get("muscle_groups_primary"))
+        for primary in primaries:
             entry = _ensure(primary)
             entry["effective_sets"] = round(entry["effective_sets"] + 1.0, 2)
             entry["tonnage_kg"] = round(entry["tonnage_kg"] + tonnage, 2)
 
-        for sec in s.get("secondary_muscles") or []:
-            if sec:
-                entry = _ensure(sec)
-                entry["effective_sets"] = round(entry["effective_sets"] + 0.5, 2)
-                entry["tonnage_kg"] = round(entry["tonnage_kg"] + tonnage * 0.5, 2)
+        secondaries = _parse_muscle_list(s.get("secondary_muscles") or s.get("muscle_groups_secondary"))
+        for sec in secondaries:
+            entry = _ensure(sec)
+            entry["effective_sets"] = round(entry["effective_sets"] + 0.5, 2)
+            entry["tonnage_kg"] = round(entry["tonnage_kg"] + tonnage * 0.5, 2)
 
     return stats

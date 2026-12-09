@@ -152,6 +152,24 @@ class StrengthRepository(BaseRepository):
         with self.get_connection(user_id=user_id) as conn:
             cur = conn.cursor()
             cur.execute(
+                self._sql("SELECT id FROM exercise_catalog WHERE id = ? AND user_id = ?"),
+                (exercise_id, user_id),
+            )
+            if not cur.fetchone():
+                return False
+            cur.execute(
+                self._sql("SELECT 1 FROM workout_routine_items WHERE exercise_id = ? LIMIT 1"),
+                (exercise_id,),
+            )
+            if cur.fetchone():
+                raise ValueError("foreign key: exercise in use in routine")
+            cur.execute(
+                self._sql("SELECT 1 FROM workout_session_sets WHERE exercise_id = ? LIMIT 1"),
+                (exercise_id,),
+            )
+            if cur.fetchone():
+                raise ValueError("foreign key: exercise in use in session")
+            cur.execute(
                 self._sql("DELETE FROM exercise_catalog WHERE id = ? AND user_id = ?"),
                 (exercise_id, user_id),
             )
@@ -266,6 +284,16 @@ class StrengthRepository(BaseRepository):
             conn.commit()
             return cur.rowcount > 0
 
+    def _exercise_accessible(self, cur: Any, exercise_id: int, user_id: int) -> bool:
+        bool_true = self._pg_bool_true()
+        cur.execute(
+            self._sql(
+                f"SELECT id FROM exercise_catalog WHERE id = ? AND (is_public = {bool_true} OR user_id = ?)"
+            ),
+            (exercise_id, user_id),
+        )
+        return cur.fetchone() is not None
+
     def add_routine_item(
         self, routine_id: int, user_id: int, data: Dict[str, Any]
     ) -> Optional[int]:
@@ -277,6 +305,8 @@ class StrengthRepository(BaseRepository):
             )
             if not cur.fetchone():
                 return None
+            if not self._exercise_accessible(cur, data["exercise_id"], user_id):
+                raise ValueError("Exercice introuvable ou non accessible")
 
             sql = (
                 "INSERT INTO workout_routine_items ("
@@ -302,6 +332,55 @@ class StrengthRepository(BaseRepository):
             item_id = self._insert_returning_id(cur, sql, params)
             conn.commit()
             return item_id
+
+    def replace_routine_items(
+        self, routine_id: int, user_id: int, items: List[Dict[str, Any]]
+    ) -> bool:
+        """Atomically replace all items of a routine owned by user_id."""
+        with self.get_connection(user_id=user_id) as conn:
+            cur = conn.cursor()
+            cur.execute(
+                self._sql("SELECT id FROM workout_routines WHERE id = ? AND user_id = ?"),
+                (routine_id, user_id),
+            )
+            if not cur.fetchone():
+                return False
+
+            for item in items:
+                if not self._exercise_accessible(cur, item["exercise_id"], user_id):
+                    raise ValueError("Exercice introuvable ou non accessible")
+
+            cur.execute(
+                self._sql("DELETE FROM workout_routine_items WHERE routine_id = ?"),
+                (routine_id,),
+            )
+
+            sql = (
+                "INSERT INTO workout_routine_items ("
+                "routine_id, exercise_id, order_index, superset_group, target_sets, "
+                "target_reps_min, target_reps_max, target_duration_sec_min, target_duration_sec_max, "
+                "target_weight_kg, rest_sec, notes"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            )
+            for idx, data in enumerate(items, start=1):
+                params = (
+                    routine_id,
+                    data["exercise_id"],
+                    data.get("order_index", idx),
+                    data.get("superset_group"),
+                    data.get("target_sets", 3),
+                    data.get("target_reps_min"),
+                    data.get("target_reps_max"),
+                    data.get("target_duration_sec_min"),
+                    data.get("target_duration_sec_max"),
+                    data.get("target_weight_kg"),
+                    data.get("rest_sec", 60),
+                    data.get("notes"),
+                )
+                cur.execute(self._sql(sql), params)
+
+            conn.commit()
+            return True
 
     def update_routine_item(
         self, item_id: int, user_id: int, data: Dict[str, Any]
@@ -380,9 +459,11 @@ class StrengthRepository(BaseRepository):
             cur.execute(
                 self._sql(
                     "SELECT s.*, e.name AS exercise_name, e.load_mode, e.metric_type, "
-                    "e.cues, e.muscle_groups_primary "
+                    "e.cues, e.muscle_groups_primary, e.muscle_groups_secondary, "
+                    "COALESCE(ri.rest_sec, e.default_rest_sec, 60) AS rest_sec "
                     "FROM workout_session_sets s "
                     "LEFT JOIN exercise_catalog e ON s.exercise_id = e.id "
+                    "LEFT JOIN workout_routine_items ri ON s.routine_item_id = ri.id "
                     "WHERE s.session_id = ? ORDER BY s.id ASC"
                 ),
                 (session_id,),
@@ -451,6 +532,8 @@ class StrengthRepository(BaseRepository):
             )
             if not cur.fetchone():
                 return None
+            if not self._exercise_accessible(cur, data["exercise_id"], user_id):
+                raise ValueError("Exercice introuvable ou non accessible")
 
             completed = data.get("completed", False)
             sql = (
@@ -483,7 +566,11 @@ class StrengthRepository(BaseRepository):
             return set_id
 
     def update_session_set(
-        self, set_id: int, user_id: int, data: Dict[str, Any]
+        self,
+        set_id: int,
+        user_id: int,
+        data: Dict[str, Any],
+        session_id: Optional[int] = None,
     ) -> bool:
         allowed = {
             "actual_reps", "actual_duration_sec", "actual_weight_kg",
@@ -503,24 +590,35 @@ class StrengthRepository(BaseRepository):
             return False
 
         params.extend([set_id, user_id])
+        where_extra = ""
+        if session_id is not None:
+            where_extra = " AND session_id = ?"
+            params.append(session_id)
         with self.get_connection(user_id=user_id) as conn:
             cur = conn.cursor()
             sql = (
                 f"UPDATE workout_session_sets SET {', '.join(fields)} "
-                "WHERE id = ? AND session_id IN (SELECT id FROM workout_sessions WHERE user_id = ?)"
+                f"WHERE id = ? AND session_id IN (SELECT id FROM workout_sessions WHERE user_id = ?){where_extra}"
             )
             cur.execute(self._sql(sql), tuple(params))
             conn.commit()
             return cur.rowcount > 0
 
-    def delete_session_set(self, set_id: int, user_id: int) -> bool:
+    def delete_session_set(
+        self, set_id: int, user_id: int, session_id: Optional[int] = None
+    ) -> bool:
+        params: List[Any] = [set_id, user_id]
+        where_extra = ""
+        if session_id is not None:
+            where_extra = " AND session_id = ?"
+            params.append(session_id)
         with self.get_connection(user_id=user_id) as conn:
             cur = conn.cursor()
             sql = (
                 "DELETE FROM workout_session_sets "
-                "WHERE id = ? AND session_id IN (SELECT id FROM workout_sessions WHERE user_id = ?)"
+                f"WHERE id = ? AND session_id IN (SELECT id FROM workout_sessions WHERE user_id = ?){where_extra}"
             )
-            cur.execute(self._sql(sql), (set_id, user_id))
+            cur.execute(self._sql(sql), tuple(params))
             conn.commit()
             return cur.rowcount > 0
 

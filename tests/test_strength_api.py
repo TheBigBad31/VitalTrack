@@ -144,3 +144,116 @@ def test_strength_list_and_progress_endpoints(tmp_path):
         assert len(routines[0]["items"]) == 1
     finally:
         app.dependency_overrides.clear()
+
+
+def test_strength_e2e_muscles_scoping_fk_and_atomic_replace(tmp_path):
+    from src.app import app
+    from src.db import Database
+
+    db = Database(str(tmp_path / "strength_e2e.db"))
+    try:
+        client = _make_client(db, user_id=1, email="e2e@example.com")
+
+        # 1. Create custom exercise (per_hand_kg + primary & secondary muscles)
+        ex_res = client.post(
+            "/api/strength/exercises",
+            json={
+                "name": "Curl Haltères",
+                "primary_muscle": "Biceps",
+                "secondary_muscles": ["Avant-bras"],
+                "equipment": "dumbbells",
+                "load_mode": "per_hand_kg",
+                "metric_type": "reps",
+                "default_sets": 2,
+                "default_reps_min": 10,
+                "default_reps_max": 12,
+                "default_weight_kg": 10.0,
+                "default_rest_sec": 75,
+                "notes": "Coudes fixes",
+            },
+        )
+        assert ex_res.status_code == 201
+        ex = ex_res.json()
+        ex_id = ex["id"]
+        assert ex["cues"] == "Coudes fixes"
+
+        # 2. Routine + atomic replace items + FK 409 on delete
+        r_id = client.post("/api/strength/routines", json={"name": "Bras"}).json()["id"]
+        put_ok = client.put(
+            f"/api/strength/routines/{r_id}/items",
+            json={
+                "items": [
+                    {
+                        "exercise_id": ex_id,
+                        "order_index": 1,
+                        "target_sets": 2,
+                        "target_reps_min": 10,
+                        "target_reps_max": 12,
+                        "target_weight_kg": 10.0,
+                        "rest_sec": 75,
+                    }
+                ]
+            },
+        )
+        assert put_ok.status_code == 200
+        assert len(put_ok.json()["items"]) == 1
+
+        # Atomic rollback check: invalid exercise_id -> 404 and existing items preserved
+        put_bad = client.put(
+            f"/api/strength/routines/{r_id}/items",
+            json={"items": [{"exercise_id": 999999, "order_index": 1, "target_sets": 3, "rest_sec": 60}]},
+        )
+        assert put_bad.status_code == 404
+        routines_after = client.get("/api/strength/routines").json()
+        assert len(routines_after[0]["items"]) == 1
+
+        # FK RESTRICT -> 409 Conflict
+        del_fk = client.delete(f"/api/strength/exercises/{ex_id}")
+        assert del_fk.status_code == 409
+
+        # 3. Start session -> rest_sec populated via routine_item_id JOIN
+        s_res = client.post("/api/strength/sessions/start", json={"routine_id": r_id})
+        assert s_res.status_code == 201
+        sess = s_res.json()
+        assert len(sess["sets"]) == 2
+        assert sess["sets"][0]["rest_sec"] == 75
+        set_id = sess["sets"][0]["id"]
+
+        # 4. Cross-session set scoping -> 404
+        s2_id = client.post("/api/strength/sessions/start", json={"title": "Autre séance"}).json()["id"]
+        cross_patch = client.patch(f"/api/strength/sessions/{s2_id}/sets/{set_id}", json={"completed": True})
+        assert cross_patch.status_code == 404
+        cross_del = client.delete(f"/api/strength/sessions/{s2_id}/sets/{set_id}")
+        assert cross_del.status_code == 404
+
+        # 5. Complete set & finish session -> tonnage x2 (per_hand_kg: 10*2*10 = 200 kg), finished_at, linked_activity_id
+        p_res = client.patch(
+            f"/api/strength/sessions/{sess['id']}/sets/{set_id}",
+            json={"actual_weight_kg": 10.0, "actual_reps": 10, "completed": True},
+        )
+        assert p_res.status_code == 200
+        f_res = client.post(
+            f"/api/strength/sessions/{sess['id']}/finish",
+            json={"duration_minutes": 30, "estimated_kcal": 180, "log_activity": True},
+        )
+        assert f_res.status_code == 200
+        finished = f_res.json()
+        assert finished["finished_at"] is not None
+        assert finished["linked_activity_id"] is not None
+        assert finished["total_tonnage_kg"] == 200.0
+
+        # 6. Progress & Muscle stats non-empty
+        prog = client.get(f"/api/strength/exercises/{ex_id}/progress?days=30")
+        assert prog.status_code == 200
+        assert len(prog.json()["history"]) == 1
+
+        m_stats = client.get("/api/strength/stats/muscles?days=7")
+        assert m_stats.status_code == 200
+        muscles_by_name = {m["muscle"]: m for m in m_stats.json()["muscles"]}
+        assert "Biceps" in muscles_by_name
+        assert muscles_by_name["Biceps"]["effective_sets"] == 1.0
+        assert muscles_by_name["Biceps"]["tonnage_kg"] == 200.0
+        assert "Avant-bras" in muscles_by_name
+        assert muscles_by_name["Avant-bras"]["effective_sets"] == 0.5
+    finally:
+        app.dependency_overrides.clear()

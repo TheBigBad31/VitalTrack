@@ -187,10 +187,15 @@ def create_exercise(
     current_user: AuthUser = Depends(get_current_user),
     db: Database = Depends(get_db),
 ):
+    import json
+
     data = payload.model_dump()
-    data["muscle_groups_primary"] = data.pop("primary_muscle", "")
+    pm = data.pop("primary_muscle", "")
+    prim_list = pm if isinstance(pm, list) else ([m.strip() for m in str(pm).split(",") if m.strip()] if pm else [])
+    data["muscle_groups_primary"] = json.dumps(prim_list, ensure_ascii=False)
     sec = data.pop("secondary_muscles", [])
-    data["muscle_groups_secondary"] = ",".join(sec) if isinstance(sec, list) else (sec or "")
+    sec_list = sec if isinstance(sec, list) else ([m.strip() for m in str(sec).split(",") if m.strip()] if sec else [])
+    data["muscle_groups_secondary"] = json.dumps(sec_list, ensure_ascii=False)
     data["cues"] = data.pop("notes", None)
     ex_id = db.strength.create_exercise(user_id=current_user.id, data=data)
     return db.strength.get_exercise(ex_id, user_id=current_user.id)
@@ -203,12 +208,17 @@ def update_exercise(
     current_user: AuthUser = Depends(get_current_user),
     db: Database = Depends(get_db),
 ):
+    import json
+
     updates = payload.model_dump(exclude_unset=True)
     if "primary_muscle" in updates:
-        updates["muscle_groups_primary"] = updates.pop("primary_muscle")
+        pm = updates.pop("primary_muscle")
+        prim_list = pm if isinstance(pm, list) else ([m.strip() for m in str(pm).split(",") if m.strip()] if pm else [])
+        updates["muscle_groups_primary"] = json.dumps(prim_list, ensure_ascii=False)
     if "secondary_muscles" in updates:
         sec = updates.pop("secondary_muscles")
-        updates["muscle_groups_secondary"] = ",".join(sec) if isinstance(sec, list) else (sec or "")
+        sec_list = sec if isinstance(sec, list) else ([m.strip() for m in str(sec).split(",") if m.strip()] if sec else [])
+        updates["muscle_groups_secondary"] = json.dumps(sec_list, ensure_ascii=False)
     if "notes" in updates:
         updates["cues"] = updates.pop("notes")
     ok = db.strength.update_exercise(exercise_id=exercise_id, user_id=current_user.id, data=updates)
@@ -298,17 +308,21 @@ def replace_routine_items(
     current_user: AuthUser = Depends(get_current_user),
     db: Database = Depends(get_db),
 ):
-    routine = db.strength.get_routine(routine_id, user_id=current_user.id)
-    if not routine:
-        raise HTTPException(status_code=404, detail="Routine introuvable")
-
-    for existing_item in routine.get("items", []):
-        db.strength.delete_routine_item(existing_item["id"], user_id=current_user.id)
-
+    items_data = []
     for idx, item in enumerate(payload.items, start=1):
         data = item.model_dump()
         data["order_index"] = idx
-        db.strength.add_routine_item(routine_id=routine_id, user_id=current_user.id, data=data)
+        items_data.append(data)
+
+    try:
+        ok = db.strength.replace_routine_items(
+            routine_id=routine_id, user_id=current_user.id, items=items_data
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    if not ok:
+        raise HTTPException(status_code=404, detail="Routine introuvable")
 
     return db.strength.get_routine(routine_id, user_id=current_user.id)
 
@@ -390,6 +404,7 @@ def start_session(
                     user_id=current_user.id,
                     data={
                         "exercise_id": ex_id,
+                        "routine_item_id": item.get("id"),
                         "set_number": set_num,
                         "superset_group": item.get("superset_group"),
                         "planned_reps_min": item.get("target_reps_min"),
@@ -444,7 +459,12 @@ def patch_session_set(
     session = db.strength.get_session(session_id, user_id=current_user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Séance introuvable")
-    ok = db.strength.update_session_set(set_id=set_id, user_id=current_user.id, data=payload.model_dump(exclude_unset=True))
+    ok = db.strength.update_session_set(
+        set_id=set_id,
+        user_id=current_user.id,
+        data=payload.model_dump(exclude_unset=True),
+        session_id=session_id,
+    )
     if not ok:
         raise HTTPException(status_code=404, detail="Série introuvable")
     return db.strength.get_session(session_id, user_id=current_user.id)
@@ -469,7 +489,10 @@ def add_session_set(
         set_data.setdefault("planned_duration_sec", set_data.pop("target_duration_sec"))
     if "target_weight_kg" in set_data:
         set_data.setdefault("planned_weight_kg", set_data.pop("target_weight_kg"))
-    set_id = db.strength.add_session_set(session_id=session_id, user_id=current_user.id, data=set_data)
+    try:
+        set_id = db.strength.add_session_set(session_id=session_id, user_id=current_user.id, data=set_data)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     return {"id": set_id, "session": db.strength.get_session(session_id, user_id=current_user.id)}
 
 
@@ -483,7 +506,7 @@ def delete_session_set(
     session = db.strength.get_session(session_id, user_id=current_user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Séance introuvable")
-    ok = db.strength.delete_session_set(set_id=set_id, user_id=current_user.id)
+    ok = db.strength.delete_session_set(set_id=set_id, user_id=current_user.id, session_id=session_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Série introuvable")
     return {"deleted": True, "id": set_id}
@@ -621,7 +644,7 @@ def get_exercise_progress(
 
     history: List[Dict[str, Any]] = []
     for sess_summary in sessions:
-        started_at = sess_summary.get("started_at") or ""
+        started_at = (sess_summary.get("started_at") or "").replace(" ", "T")
         if started_at and started_at < cutoff:
             continue
         sess = db.strength.get_session(sess_summary["id"], user_id=current_user.id)
@@ -670,7 +693,7 @@ def get_muscle_stats(
 
     all_sets: List[Dict[str, Any]] = []
     for sess_summary in sessions:
-        started_at = sess_summary.get("started_at") or ""
+        started_at = (sess_summary.get("started_at") or "").replace(" ", "T")
         if started_at and started_at < cutoff:
             continue
         sess = db.strength.get_session(sess_summary["id"], user_id=current_user.id)

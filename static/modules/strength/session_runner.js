@@ -318,9 +318,9 @@ function toggleSetCompleted(setId) {
   const nextCompleted = !s.completed;
   patchSessionSet(s.id, {
     completed: nextCompleted,
-    actual_weight_kg: s.actual_weight_kg ?? s.target_weight_kg ?? 0,
-    actual_reps: s.actual_reps ?? s.target_reps ?? 0,
-    actual_duration_sec: s.actual_duration_sec ?? s.target_duration_sec ?? 0,
+    actual_weight_kg: s.actual_weight_kg ?? s.planned_weight_kg ?? s.target_weight_kg ?? 0,
+    actual_reps: s.actual_reps ?? s.planned_reps_min ?? s.planned_reps_max ?? s.target_reps ?? 0,
+    actual_duration_sec: s.actual_duration_sec ?? s.planned_duration_sec ?? s.target_duration_sec ?? 0,
   });
   if (nextCompleted) {
     const restSec = shouldTriggerRestAfterSet(s);
@@ -341,12 +341,12 @@ async function addSetToExercise(exerciseId) {
         exercise_id: exId,
         set_number: exSets.length + 1,
         superset_group: last.superset_group || null,
-        target_reps: last.target_reps || 10,
-        target_duration_sec: last.target_duration_sec || null,
-        target_weight_kg: last.target_weight_kg || 0,
-        actual_reps: last.actual_reps ?? last.target_reps ?? 10,
-        actual_duration_sec: last.actual_duration_sec ?? last.target_duration_sec ?? null,
-        actual_weight_kg: last.actual_weight_kg ?? last.target_weight_kg ?? 0,
+        target_reps: last.planned_reps_min ?? last.planned_reps_max ?? last.target_reps ?? 10,
+        target_duration_sec: last.planned_duration_sec ?? last.target_duration_sec ?? null,
+        target_weight_kg: last.planned_weight_kg ?? last.target_weight_kg ?? 0,
+        actual_reps: last.actual_reps ?? last.planned_reps_min ?? last.target_reps ?? 10,
+        actual_duration_sec: last.actual_duration_sec ?? last.planned_duration_sec ?? last.target_duration_sec ?? null,
+        actual_weight_kg: last.actual_weight_kg ?? last.planned_weight_kg ?? last.target_weight_kg ?? 0,
         completed: false,
       }),
     });
@@ -548,20 +548,40 @@ function renderLiveStrengthSession() {
 
   const groups = groupSessionExercises(sess.sets || []);
   const progressionMap = sess.progression || {};
+  const lastPerfMap = sess.last_perf || {};
+  const sugMap = sess.progression_suggestion || {};
+
+  const formatLastPerfSummary = (setsArr, metricType) => {
+    if (!Array.isArray(setsArr) || !setsArr.length) return '';
+    if (metricType === 'duration_sec') {
+      return setsArr.map((x) => `${x.actual_duration_sec ?? 0}s`).join(', ');
+    }
+    const w = setsArr[0]?.actual_weight_kg;
+    const reps = setsArr.map((x) => x.actual_reps ?? 0).join(', ');
+    return w != null && Number(w) > 0 ? `${w} kg × ${reps}` : `${reps} reps`;
+  };
 
   const exercisesHtml = groups.map((ex) => {
-    const prog = progressionMap[String(ex.exercise_id)] || {};
-    const lastPerf = prog.last_summary ? `<span class="text-xs text-slate-400">Dernière : ${escapeHtml(prog.last_summary)}</span>` : '';
-    const sugBadge = prog.suggestion ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">${escapeHtml(prog.suggestion)}</span>` : '';
-    const loadBadge = ex.load_mode === 'per_hand' ? '<span class="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">kg/main</span>' : (ex.load_mode === 'per_side' ? '<span class="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">/bras</span>' : '');
+    const key = String(ex.exercise_id);
+    const prog = progressionMap[key] || {};
+    const lastSummary = prog.last_summary || formatLastPerfSummary(lastPerfMap[key], ex.metric_type);
+    const rawSug = sugMap[key];
+    const sugText = prog.suggestion || (typeof rawSug === 'string' ? rawSug : (rawSug?.message || rawSug?.label || rawSug?.suggestion || ''));
+    const lastPerf = lastSummary ? `<span class="text-xs text-slate-400">Dernière : ${escapeHtml(lastSummary)}</span>` : '';
+    const sugBadge = sugText ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">${escapeHtml(sugText)}</span>` : '';
+    const loadBadge = (ex.load_mode === 'per_hand_kg' || ex.load_mode === 'per_hand')
+      ? '<span class="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">kg/main</span>'
+      : ((ex.metric_type === 'reps_per_side' || ex.load_mode === 'per_side')
+        ? '<span class="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[10px]">/bras</span>'
+        : '');
     const supersetBadge = ex.superset_group ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">Superset ${escapeHtml(ex.superset_group)}</span>` : '';
 
     const setsHtml = ex.sets.map((s) => {
       const isIso = ex.metric_type === 'duration_sec';
       const isoRunning = Boolean(liveSessionState.isoTimers[s.id]);
-      const weightVal = s.actual_weight_kg ?? s.target_weight_kg ?? 0;
-      const repsVal = s.actual_reps ?? s.target_reps ?? 0;
-      const durVal = s.actual_duration_sec ?? s.target_duration_sec ?? 30;
+      const weightVal = s.actual_weight_kg ?? s.planned_weight_kg ?? s.target_weight_kg ?? 0;
+      const repsVal = s.actual_reps ?? s.planned_reps_min ?? s.planned_reps_max ?? s.target_reps ?? 0;
+      const durVal = s.actual_duration_sec ?? s.planned_duration_sec ?? s.target_duration_sec ?? 30;
       const sid = escapeHtml(s.id);
 
       return `
