@@ -187,7 +187,12 @@ def create_exercise(
     current_user: AuthUser = Depends(get_current_user),
     db: Database = Depends(get_db),
 ):
-    ex_id = db.strength.create_exercise(user_id=current_user.id, data=payload.model_dump())
+    data = payload.model_dump()
+    data["muscle_groups_primary"] = data.pop("primary_muscle", "")
+    sec = data.pop("secondary_muscles", [])
+    data["muscle_groups_secondary"] = ",".join(sec) if isinstance(sec, list) else (sec or "")
+    data["cues"] = data.pop("notes", None)
+    ex_id = db.strength.create_exercise(user_id=current_user.id, data=data)
     return db.strength.get_exercise(ex_id, user_id=current_user.id)
 
 
@@ -199,6 +204,13 @@ def update_exercise(
     db: Database = Depends(get_db),
 ):
     updates = payload.model_dump(exclude_unset=True)
+    if "primary_muscle" in updates:
+        updates["muscle_groups_primary"] = updates.pop("primary_muscle")
+    if "secondary_muscles" in updates:
+        sec = updates.pop("secondary_muscles")
+        updates["muscle_groups_secondary"] = ",".join(sec) if isinstance(sec, list) else (sec or "")
+    if "notes" in updates:
+        updates["cues"] = updates.pop("notes")
     ok = db.strength.update_exercise(exercise_id=exercise_id, user_id=current_user.id, data=updates)
     if not ok:
         raise HTTPException(status_code=404, detail="Exercice introuvable ou non modifiable")
@@ -211,7 +223,12 @@ def delete_exercise(
     current_user: AuthUser = Depends(get_current_user),
     db: Database = Depends(get_db),
 ):
-    ok = db.strength.delete_exercise(exercise_id=exercise_id, user_id=current_user.id)
+    try:
+        ok = db.strength.delete_exercise(exercise_id=exercise_id, user_id=current_user.id)
+    except Exception as exc:
+        if "foreign key" in str(exc).lower() or "constraint" in str(exc).lower():
+            raise HTTPException(status_code=409, detail="Exercice utilisé dans une routine ou séance")
+        raise
     if not ok:
         raise HTTPException(status_code=404, detail="Exercice introuvable ou non supprimable")
     return {"deleted": True, "id": exercise_id}
@@ -375,9 +392,10 @@ def start_session(
                         "exercise_id": ex_id,
                         "set_number": set_num,
                         "superset_group": item.get("superset_group"),
-                        "target_reps": item.get("target_reps_max") or item.get("target_reps_min"),
-                        "target_duration_sec": item.get("target_duration_sec_max") or item.get("target_duration_sec_min"),
-                        "target_weight_kg": item.get("target_weight_kg"),
+                        "planned_reps_min": item.get("target_reps_min"),
+                        "planned_reps_max": item.get("target_reps_max"),
+                        "planned_duration_sec": item.get("target_duration_sec_max") or item.get("target_duration_sec_min"),
+                        "planned_weight_kg": item.get("target_weight_kg"),
                         "actual_reps": prev.get("actual_reps") if prev else item.get("target_reps_min"),
                         "actual_duration_sec": prev.get("actual_duration_sec") if prev else item.get("target_duration_sec_min"),
                         "actual_weight_kg": prev.get("actual_weight_kg") if prev else item.get("target_weight_kg"),
@@ -442,7 +460,16 @@ def add_session_set(
     session = db.strength.get_session(session_id, user_id=current_user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Séance introuvable")
-    set_id = db.strength.add_session_set(session_id=session_id, user_id=current_user.id, data=payload.model_dump())
+    set_data = payload.model_dump()
+    if "target_reps" in set_data:
+        tr = set_data.pop("target_reps")
+        set_data.setdefault("planned_reps_min", tr)
+        set_data.setdefault("planned_reps_max", tr)
+    if "target_duration_sec" in set_data:
+        set_data.setdefault("planned_duration_sec", set_data.pop("target_duration_sec"))
+    if "target_weight_kg" in set_data:
+        set_data.setdefault("planned_weight_kg", set_data.pop("target_weight_kg"))
+    set_id = db.strength.add_session_set(session_id=session_id, user_id=current_user.id, data=set_data)
     return {"id": set_id, "session": db.strength.get_session(session_id, user_id=current_user.id)}
 
 
@@ -510,20 +537,7 @@ def finish_session(
             total_sets_count=len(sets),
         )
 
-    now_iso = dt_module.datetime.now(dt_module.timezone.utc).isoformat()
-    db.strength.update_session(
-        session_id=session_id,
-        user_id=current_user.id,
-        data={
-            "status": "completed",
-            "ended_at": now_iso,
-            "duration_minutes": duration_minutes,
-            "total_tonnage_kg": total_tonnage,
-            "estimated_kcal": kcal,
-            "notes": payload.notes if payload.notes is not None else session.get("notes"),
-        },
-    )
-
+    linked_activity_id = None
     if payload.log_activity:
         height_cm = profile.get("height_cm")
         age = profile.get("age")
@@ -546,8 +560,24 @@ def finish_session(
             workout_type=f"Musculation - {session.get('title', 'Séance')}",
             source="manual",
         )
-        db.insert_activity(entry, user_id=current_user.id)
+        saved_act = db.insert_activity(entry, user_id=current_user.id)
+        linked_activity_id = saved_act if isinstance(saved_act, int) else getattr(saved_act, "id", None)
         invalidate_dashboard_cache(current_user.id)
+
+    now_iso = dt_module.datetime.now(dt_module.timezone.utc).isoformat()
+    db.strength.update_session(
+        session_id=session_id,
+        user_id=current_user.id,
+        data={
+            "status": "completed",
+            "finished_at": now_iso,
+            "duration_minutes": duration_minutes,
+            "total_tonnage_kg": total_tonnage,
+            "estimated_kcal": kcal,
+            "linked_activity_id": linked_activity_id,
+            "notes": payload.notes if payload.notes is not None else session.get("notes"),
+        },
+    )
 
     if payload.sync_routine_weights and session.get("routine_id"):
         routine = db.strength.get_routine(session["routine_id"], user_id=current_user.id)

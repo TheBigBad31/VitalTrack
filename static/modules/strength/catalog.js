@@ -21,7 +21,6 @@ const strengthCatalogState = {
 };
 
 function escapeHtml(val) {
-  if (typeof window.escapeHtml === 'function') return window.escapeHtml(val);
   if (val === null || val === undefined) return '';
   return String(val)
     .replace(/&/g, '&amp;')
@@ -69,9 +68,20 @@ function filterStrengthExercises(exercises, search, muscleFilter) {
   });
 }
 
+async function apiCatalogJson(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+  const res = await window.apiFetch(url, { ...options, headers });
+  if (res && typeof res.json === 'function') {
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+  return res;
+}
+
 async function loadStrengthCatalog() {
   try {
-    const data = await window.apiFetch('/api/strength/exercises');
+    const data = await apiCatalogJson('/api/strength/exercises');
     strengthCatalogState.exercises = Array.isArray(data) ? data : (data?.items || data?.exercises || []);
   } catch (err) {
     console.error('[StrengthCatalog] Erreur chargement exercices:', err);
