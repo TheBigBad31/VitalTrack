@@ -261,6 +261,8 @@ class Database:
         if self.is_postgres:
             try:
                 self._ensure_pg_schema_constraints()
+                from src.seeds.exercises import seed_public_exercises
+                seed_public_exercises(self)
             except Exception as ddl_err:
                 print(f"[VitalTrack DB Warning] Erreur vérification contraintes Neon: {ddl_err}")
         else:
@@ -478,6 +480,177 @@ class Database:
                     CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens(user_id);
                     CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family_id ON refresh_tokens(family_id);
                     CREATE UNIQUE INDEX IF NOT EXISTS idx_refresh_tokens_token_hash ON refresh_tokens(token_hash);
+
+                    -- 6. Tables Musculation : filet de sécurité idempotent (BALI-362 / 0013)
+                    CREATE TABLE IF NOT EXISTS exercise_catalog (
+                        id SERIAL PRIMARY KEY,
+                        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                        name TEXT NOT NULL,
+                        muscle_groups_primary TEXT NOT NULL DEFAULT '[]',
+                        muscle_groups_secondary TEXT DEFAULT '[]',
+                        equipment TEXT,
+                        metric_type TEXT NOT NULL DEFAULT 'reps',
+                        load_mode TEXT NOT NULL DEFAULT 'total_kg',
+                        default_sets INTEGER NOT NULL DEFAULT 3,
+                        default_reps_min INTEGER,
+                        default_reps_max INTEGER,
+                        default_duration_sec_min INTEGER,
+                        default_duration_sec_max INTEGER,
+                        default_weight_kg DOUBLE PRECISION,
+                        default_rest_sec INTEGER NOT NULL DEFAULT 60,
+                        cues TEXT,
+                        is_public BOOLEAN NOT NULL DEFAULT FALSE,
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+
+                    CREATE TABLE IF NOT EXISTS workout_routines (
+                        id SERIAL PRIMARY KEY,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        name TEXT NOT NULL,
+                        description TEXT,
+                        scheduled_days TEXT DEFAULT '[]',
+                        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+
+                    CREATE TABLE IF NOT EXISTS workout_routine_items (
+                        id SERIAL PRIMARY KEY,
+                        routine_id INTEGER NOT NULL REFERENCES workout_routines(id) ON DELETE CASCADE,
+                        exercise_id INTEGER NOT NULL REFERENCES exercise_catalog(id) ON DELETE RESTRICT,
+                        order_index INTEGER NOT NULL DEFAULT 0,
+                        superset_group TEXT,
+                        target_sets INTEGER NOT NULL DEFAULT 3,
+                        target_reps_min INTEGER,
+                        target_reps_max INTEGER,
+                        target_duration_sec_min INTEGER,
+                        target_duration_sec_max INTEGER,
+                        target_weight_kg DOUBLE PRECISION,
+                        rest_sec INTEGER NOT NULL DEFAULT 60,
+                        notes TEXT
+                    );
+
+                    CREATE TABLE IF NOT EXISTS workout_sessions (
+                        id SERIAL PRIMARY KEY,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        routine_id INTEGER REFERENCES workout_routines(id) ON DELETE SET NULL,
+                        title TEXT NOT NULL,
+                        started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        finished_at TEXT,
+                        status TEXT NOT NULL DEFAULT 'in_progress',
+                        duration_minutes INTEGER,
+                        estimated_kcal DOUBLE PRECISION,
+                        total_tonnage_kg DOUBLE PRECISION,
+                        notes TEXT,
+                        linked_activity_id INTEGER REFERENCES activities(id) ON DELETE SET NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS workout_session_sets (
+                        id SERIAL PRIMARY KEY,
+                        session_id INTEGER NOT NULL REFERENCES workout_sessions(id) ON DELETE CASCADE,
+                        exercise_id INTEGER NOT NULL REFERENCES exercise_catalog(id) ON DELETE RESTRICT,
+                        routine_item_id INTEGER REFERENCES workout_routine_items(id) ON DELETE SET NULL,
+                        set_number INTEGER NOT NULL,
+                        superset_group TEXT,
+                        planned_reps_min INTEGER,
+                        planned_reps_max INTEGER,
+                        planned_duration_sec INTEGER,
+                        planned_weight_kg DOUBLE PRECISION,
+                        actual_reps INTEGER,
+                        actual_duration_sec INTEGER,
+                        actual_weight_kg DOUBLE PRECISION,
+                        rpe DOUBLE PRECISION,
+                        completed BOOLEAN NOT NULL DEFAULT FALSE,
+                        notes TEXT,
+                        logged_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_exercise_catalog_user_public ON exercise_catalog(user_id, is_public);
+                    CREATE INDEX IF NOT EXISTS idx_workout_routines_user ON workout_routines(user_id);
+                    CREATE INDEX IF NOT EXISTS idx_workout_routine_items_routine_order ON workout_routine_items(routine_id, order_index);
+                    CREATE INDEX IF NOT EXISTS idx_workout_sessions_user_started ON workout_sessions(user_id, started_at DESC);
+                    CREATE INDEX IF NOT EXISTS idx_workout_session_sets_session_ex_set ON workout_session_sets(session_id, exercise_id, set_number);
+
+                    ALTER TABLE exercise_catalog ENABLE ROW LEVEL SECURITY;
+                    ALTER TABLE workout_routines ENABLE ROW LEVEL SECURITY;
+                    ALTER TABLE workout_routine_items ENABLE ROW LEVEL SECURITY;
+                    ALTER TABLE workout_sessions ENABLE ROW LEVEL SECURITY;
+                    ALTER TABLE workout_session_sets ENABLE ROW LEVEL SECURITY;
+
+                    DROP POLICY IF EXISTS rls_exercise_catalog_select ON exercise_catalog;
+                    CREATE POLICY rls_exercise_catalog_select ON exercise_catalog FOR SELECT USING (
+                        NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                        OR is_public = TRUE
+                        OR user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                    );
+                    DROP POLICY IF EXISTS rls_exercise_catalog_write ON exercise_catalog;
+                    CREATE POLICY rls_exercise_catalog_write ON exercise_catalog FOR ALL USING (
+                        NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                        OR user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                    ) WITH CHECK (
+                        NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                        OR user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                    );
+
+                    DROP POLICY IF EXISTS rls_workout_routines_user_isolation ON workout_routines;
+                    CREATE POLICY rls_workout_routines_user_isolation ON workout_routines FOR ALL USING (
+                        NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                        OR user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                    ) WITH CHECK (
+                        NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                        OR user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                    );
+
+                    DROP POLICY IF EXISTS rls_workout_sessions_user_isolation ON workout_sessions;
+                    CREATE POLICY rls_workout_sessions_user_isolation ON workout_sessions FOR ALL USING (
+                        NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                        OR user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                    ) WITH CHECK (
+                        NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                        OR user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                    );
+
+                    DROP POLICY IF EXISTS rls_workout_routine_items_user_isolation ON workout_routine_items;
+                    CREATE POLICY rls_workout_routine_items_user_isolation ON workout_routine_items FOR ALL USING (
+                        EXISTS (
+                            SELECT 1 FROM workout_routines r
+                            WHERE r.id = workout_routine_items.routine_id
+                              AND (
+                                NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                                OR r.user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                              )
+                        )
+                    ) WITH CHECK (
+                        EXISTS (
+                            SELECT 1 FROM workout_routines r
+                            WHERE r.id = workout_routine_items.routine_id
+                              AND (
+                                NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                                OR r.user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                              )
+                        )
+                    );
+
+                    DROP POLICY IF EXISTS rls_workout_session_sets_user_isolation ON workout_session_sets;
+                    CREATE POLICY rls_workout_session_sets_user_isolation ON workout_session_sets FOR ALL USING (
+                        EXISTS (
+                            SELECT 1 FROM workout_sessions s
+                            WHERE s.id = workout_session_sets.session_id
+                              AND (
+                                NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                                OR s.user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                              )
+                        )
+                    ) WITH CHECK (
+                        EXISTS (
+                            SELECT 1 FROM workout_sessions s
+                            WHERE s.id = workout_session_sets.session_id
+                              AND (
+                                NULLIF(current_setting('app.current_user_id', true), '') IS NULL
+                                OR s.user_id = NULLIF(current_setting('app.current_user_id', true), '')::integer
+                              )
+                        )
+                    );
                 END $$;
             """)
             conn.commit()
