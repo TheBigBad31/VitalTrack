@@ -4,6 +4,7 @@ import json
 from typing import Any, Dict, List, Optional
 
 from src.repositories.base import BaseRepository
+from src.seeds.exercises import seed_default_full_body_routine, seed_public_exercises
 
 
 class StrengthRepository(BaseRepository):
