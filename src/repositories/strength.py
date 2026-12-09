@@ -172,7 +172,20 @@ class StrengthRepository(BaseRepository):
             else:
                 sql = "SELECT * FROM workout_routines WHERE user_id = ? ORDER BY id ASC"
             cur.execute(self._sql(sql), (user_id,))
-            return self._rows_to_dicts(cur.fetchall())
+            routines = self._rows_to_dicts(cur.fetchall())
+            for r in routines:
+                cur.execute(
+                    self._sql(
+                        "SELECT ri.*, ec.name AS exercise_name, ec.load_mode, ec.metric_type, "
+                        "ec.muscle_groups_primary, ec.cues "
+                        "FROM workout_routine_items ri "
+                        "LEFT JOIN exercise_catalog ec ON ri.exercise_id = ec.id "
+                        "WHERE ri.routine_id = ? ORDER BY ri.order_index ASC, ri.id ASC"
+                    ),
+                    (r["id"],),
+                )
+                r["items"] = self._rows_to_dicts(cur.fetchall())
+            return routines
 
     def get_routine(
         self, routine_id: int, user_id: int

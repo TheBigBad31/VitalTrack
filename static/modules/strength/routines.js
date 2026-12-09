@@ -205,7 +205,7 @@ async function saveRoutineDraftItems() {
   const payload = {
     items: strengthRoutinesState.draftItems.map((it, idx) => ({ ...it, order_index: idx })),
   };
-  await window.apiFetch(`/api/strength/routines/${encodeURIComponent(id)}/items`, {
+  await apiRoutinesJson(`/api/strength/routines/${encodeURIComponent(id)}/items`, {
     method: 'PUT',
     body: JSON.stringify(payload),
   });

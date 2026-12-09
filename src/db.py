@@ -239,6 +239,7 @@ class Database:
             self.devices = devices_repo or container.devices
             self.users = users_repo or container.users
             self.metrics = metrics_repo or container.metrics
+            self.strength = strength_repo or getattr(container, "strength", None) or StrengthRepository(self)
         else:
             self.weights = weights_repo or WeightsRepository(self)
             self.meals = meals_repo or MealsRepository(self)

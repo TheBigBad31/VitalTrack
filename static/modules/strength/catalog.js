@@ -314,14 +314,14 @@ async function saveStrengthExerciseForm(event) {
   const url = id ? `/api/strength/exercises/${encodeURIComponent(id)}` : '/api/strength/exercises';
   const method = id ? 'PUT' : 'POST';
 
-  await window.apiFetch(url, { method, body: JSON.stringify(payload) });
+  await apiCatalogJson(url, { method, body: JSON.stringify(payload) });
   closeStrengthExerciseModal();
   await loadStrengthCatalog();
   if (typeof window.showToast === 'function') window.showToast('Exercice enregistré', 'success');
 }
 
 async function deleteStrengthExercise(exerciseId) {
-  await window.apiFetch(`/api/strength/exercises/${encodeURIComponent(exerciseId)}`, { method: 'DELETE' });
+  await apiCatalogJson(`/api/strength/exercises/${encodeURIComponent(exerciseId)}`, { method: 'DELETE' });
   await loadStrengthCatalog();
   if (typeof window.showToast === 'function') window.showToast('Exercice supprimé', 'info');
 }

@@ -124,5 +124,23 @@ def test_strength_list_and_progress_endpoints(tmp_path):
         muscles = client.get("/api/strength/stats/muscles?days=7")
         assert muscles.status_code == 200
         assert "muscles" in muscles.json()
+
+        # GET /api/strength/routines includes items
+        r_res = client.post("/api/strength/routines", json={"name": "Push Day", "description": "Test"})
+        assert r_res.status_code == 201
+        r_id = r_res.json()["id"]
+        ex_id = client.post(
+            "/api/strength/exercises",
+            json={"name": "Développé couché", "primary_muscle": "pectoraux", "equipment": "barbell", "load_mode": "total_kg", "metric_type": "reps"},
+        ).json()["id"]
+        put_items = client.put(
+            f"/api/strength/routines/{r_id}/items",
+            json={"items": [{"exercise_id": ex_id, "order_index": 0, "target_sets": 3, "rest_sec": 60}]},
+        )
+        assert put_items.status_code == 200
+        routines = client.get("/api/strength/routines").json()
+        assert len(routines) >= 1
+        assert "items" in routines[0]
+        assert len(routines[0]["items"]) == 1
     finally:
         app.dependency_overrides.clear()
