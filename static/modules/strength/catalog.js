@@ -10,6 +10,7 @@ const STRENGTH_MUSCLE_GROUPS = [
   'Épaules',
   'Biceps',
   'Triceps',
+  'Avant-bras',
   'Abdos/Gainage',
 ];
 
@@ -25,6 +26,7 @@ const STRENGTH_EXERCISE_MUSCLES = [
   'Biceps',
   'Triceps',
   'Avant-bras',
+  'Mains / Doigts',
   'Abdos / Gainage',
   'Lombaires',
   'Trapèzes',

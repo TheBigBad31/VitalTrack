@@ -43,6 +43,12 @@ class StrengthRepository(BaseRepository):
         muscle: Optional[str] = None,
         equipment: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
+        if not getattr(self, "_public_seeded", False):
+            try:
+                seed_public_exercises(self.db)
+                self._public_seeded = True
+            except Exception:
+                pass
         bool_true = self._pg_bool_true()
         query_text = q or search
         with self.get_connection(user_id=user_id) as conn:
