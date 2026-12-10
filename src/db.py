@@ -562,8 +562,9 @@ class Database:
                         rpe DOUBLE PRECISION,
                         completed BOOLEAN NOT NULL DEFAULT FALSE,
                         notes TEXT,
-                        logged_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                        logged_at TEXT
                     );
+                    ALTER TABLE workout_session_sets ALTER COLUMN logged_at DROP NOT NULL;
 
                     CREATE INDEX IF NOT EXISTS idx_exercise_catalog_user_public ON exercise_catalog(user_id, is_public);
                     CREATE INDEX IF NOT EXISTS idx_workout_routines_user ON workout_routines(user_id);
