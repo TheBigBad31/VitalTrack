@@ -273,33 +273,33 @@ function openStrengthExerciseModal(exerciseId) {
               <input name="equipment" value="${escapeHtml(ex?.equipment || '')}" placeholder="Haltères" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
             </div>
             <div>
-              <label class="block text-slate-300 mb-1">Métrique</label>
-              <select name="metric_type" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white">
+              <label class="block text-slate-300 mb-1">Type de mesure</label>
+              <select name="metric_type" id="strength-ex-metric-type" onchange="syncStrengthExerciseModalLabels()" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white">
                 <option value="reps" ${!isDuration && !isPerSide ? 'selected' : ''}>Répétitions</option>
-                <option value="reps_per_side" ${isPerSide ? 'selected' : ''}>Reps / côté</option>
-                <option value="duration_sec" ${isDuration ? 'selected' : ''}>Durée (s)</option>
+                <option value="reps_per_side" ${isPerSide ? 'selected' : ''}>Répétitions par côté</option>
+                <option value="duration_sec" ${isDuration ? 'selected' : ''}>Durée / Gainage (secondes)</option>
               </select>
             </div>
             <div>
-              <label class="block text-slate-300 mb-1">Mode charge</label>
-              <select name="load_mode" id="strength-ex-load-mode" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white">
-                <option value="total_kg">Total (kg)</option>
-                <option value="per_hand_kg">kg / main</option>
+              <label class="block text-slate-300 mb-1">Type de charge</label>
+              <select name="load_mode" id="strength-ex-load-mode" onchange="syncStrengthExerciseModalLabels()" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white">
+                <option value="total_kg">Poids total (kg)</option>
+                <option value="per_hand_kg">Poids par main (kg)</option>
                 <option value="bodyweight">Poids du corps</option>
               </select>
             </div>
           </div>
-          <div class="grid grid-cols-4 gap-2">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div>
               <label class="block text-slate-300 mb-1">Séries</label>
               <input type="number" name="default_sets" min="1" value="${escapeHtml(ex?.default_sets ?? 3)}" class="w-full px-2.5 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
             </div>
             <div>
-              <label class="block text-slate-300 mb-1">Min</label>
+              <label id="strength-ex-min-label" class="block text-slate-300 mb-1">${isDuration ? 'Durée min (s)' : 'Répétitions min'}</label>
               <input type="number" name="default_min" min="1" value="${escapeHtml(isDuration ? (ex?.default_duration_sec_min ?? ex?.default_duration_min ?? 30) : (ex?.default_reps_min ?? 8))}" class="w-full px-2.5 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
             </div>
             <div>
-              <label class="block text-slate-300 mb-1">Max</label>
+              <label id="strength-ex-max-label" class="block text-slate-300 mb-1">${isDuration ? 'Durée max (s)' : 'Répétitions max'}</label>
               <input type="number" name="default_max" min="1" value="${escapeHtml(isDuration ? (ex?.default_duration_sec_max ?? ex?.default_duration_max ?? 45) : (ex?.default_reps_max ?? 12))}" class="w-full px-2.5 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
             </div>
             <div>
@@ -307,13 +307,14 @@ function openStrengthExerciseModal(exerciseId) {
               <input type="number" name="default_rest_sec" min="0" value="${escapeHtml(ex?.default_rest_sec ?? 90)}" class="w-full px-2.5 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
             </div>
           </div>
-          <div>
-            <label class="block text-slate-300 mb-1">Poids par défaut (kg)</label>
-            <input type="number" step="0.5" name="default_weight_kg" value="${escapeHtml(ex?.default_weight_kg ?? '')}" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white" />
+          <div id="strength-ex-weight-wrapper">
+            <label id="strength-ex-weight-label" class="block text-slate-300 mb-1">Charge par défaut (kg)</label>
+            <input type="number" step="0.5" min="0" id="strength-ex-default-weight" name="default_weight_kg" value="${escapeHtml(ex?.default_weight_kg ?? '')}" placeholder="Ex : 20" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white disabled:opacity-40 disabled:cursor-not-allowed" />
+            <p id="strength-ex-weight-hint" class="hidden text-[11px] text-slate-400 mt-1">Exercice au poids du corps : aucune charge additionnelle requise.</p>
           </div>
           <div>
-            <label class="block text-slate-300 mb-1">Cues techniques</label>
-            <textarea name="cues" rows="2" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white">${escapeHtml(ex?.cues || '')}</textarea>
+            <label class="block text-slate-300 mb-1">Conseils d'exécution / posture</label>
+            <textarea name="cues" rows="2" placeholder="Ex : Descente lente 3s, dos droit" class="w-full px-3 py-2 rounded-xl bg-[#1E1E38] border border-[#25254A] text-white">${escapeHtml(ex?.cues || '')}</textarea>
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeStrengthExerciseModal()" class="px-4 py-2 rounded-xl bg-[#1E1E38] text-slate-300">Annuler</button>
@@ -335,6 +336,34 @@ function openStrengthExerciseModal(exerciseId) {
     });
   }
   renderStrengthExerciseMuscleChips();
+  syncStrengthExerciseModalLabels();
+}
+
+function syncStrengthExerciseModalLabels() {
+  const metricSel = document.getElementById('strength-ex-metric-type');
+  const loadSel = document.getElementById('strength-ex-load-mode');
+  const minLbl = document.getElementById('strength-ex-min-label');
+  const maxLbl = document.getElementById('strength-ex-max-label');
+  const weightLbl = document.getElementById('strength-ex-weight-label');
+  const weightInp = document.getElementById('strength-ex-default-weight');
+  const weightHint = document.getElementById('strength-ex-weight-hint');
+
+  const isDur = metricSel?.value === 'duration_sec' || metricSel?.value === 'duration';
+  if (minLbl) minLbl.textContent = isDur ? 'Durée min (s)' : 'Répétitions min';
+  if (maxLbl) maxLbl.textContent = isDur ? 'Durée max (s)' : 'Répétitions max';
+
+  const loadMode = loadSel?.value || 'total_kg';
+  const isBw = loadMode === 'bodyweight';
+  if (weightLbl) {
+    weightLbl.textContent = loadMode === 'per_hand_kg' ? 'Charge par main par défaut (kg)' : 'Charge par défaut (kg)';
+  }
+  if (weightInp) {
+    weightInp.disabled = isBw;
+    if (isBw) weightInp.value = '';
+  }
+  if (weightHint) {
+    weightHint.classList.toggle('hidden', !isBw);
+  }
 }
 
 function renderStrengthExerciseMuscleChips() {
@@ -361,6 +390,34 @@ function addStrengthExerciseMuscle(muscle) {
 function removeStrengthExerciseMuscle(muscle) {
   strengthCatalogState.selectedMuscles = strengthCatalogState.selectedMuscles.filter((m) => m !== muscle);
   renderStrengthExerciseMuscleChips();
+  syncStrengthExerciseModalLabels();
+}
+
+function syncStrengthExerciseModalLabels() {
+  const metricSel = document.getElementById('strength-ex-metric-type');
+  const loadSel = document.getElementById('strength-ex-load-mode');
+  const minLbl = document.getElementById('strength-ex-min-label');
+  const maxLbl = document.getElementById('strength-ex-max-label');
+  const weightLbl = document.getElementById('strength-ex-weight-label');
+  const weightInp = document.getElementById('strength-ex-default-weight');
+  const weightHint = document.getElementById('strength-ex-weight-hint');
+
+  const isDur = metricSel?.value === 'duration_sec' || metricSel?.value === 'duration';
+  if (minLbl) minLbl.textContent = isDur ? 'Durée min (s)' : 'Répétitions min';
+  if (maxLbl) maxLbl.textContent = isDur ? 'Durée max (s)' : 'Répétitions max';
+
+  const loadMode = loadSel?.value || 'total_kg';
+  const isBw = loadMode === 'bodyweight';
+  if (weightLbl) {
+    weightLbl.textContent = loadMode === 'per_hand_kg' ? 'Charge par main par défaut (kg)' : 'Charge par défaut (kg)';
+  }
+  if (weightInp) {
+    weightInp.disabled = isBw;
+    if (isBw) weightInp.value = '';
+  }
+  if (weightHint) {
+    weightHint.classList.toggle('hidden', !isBw);
+  }
 }
 
 function closeStrengthExerciseModal() {
@@ -453,6 +510,7 @@ window.renderStrengthCatalog = renderStrengthCatalog;
 window.setStrengthCatalogSearch = setStrengthCatalogSearch;
 window.setStrengthCatalogMuscle = setStrengthCatalogMuscle;
 window.openStrengthExerciseModal = openStrengthExerciseModal;
+window.syncStrengthExerciseModalLabels = syncStrengthExerciseModalLabels;
 window.closeStrengthExerciseModal = closeStrengthExerciseModal;
 window.saveStrengthExerciseForm = saveStrengthExerciseForm;
 window.deleteStrengthExercise = deleteStrengthExercise;

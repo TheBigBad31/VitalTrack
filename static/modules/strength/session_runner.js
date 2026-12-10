@@ -622,7 +622,17 @@ function renderLiveStrengthSession() {
           </div>
           ${lastPerf}
         </div>
-        ${ex.cues ? `<details class="text-xs text-slate-400"><summary class="cursor-pointer hover:text-slate-200">Cues techniques</summary><p class="mt-1 pl-2 border-l border-violet-500/40">${escapeHtml(ex.cues)}</p></details>` : ''}
+        ${ex.cues ? `<details class="text-xs text-slate-400"><summary class="cursor-pointer hover:text-slate-200">Conseils d'exécution / posture</summary><p class="mt-1 pl-2 border-l border-violet-500/40">${escapeHtml(ex.cues)}</p></details>` : ''}
+        <div class="flex items-center justify-between gap-2 px-3 text-[11px] font-medium text-slate-400">
+          <div class="flex items-center gap-6">
+            <span>Série</span>
+            <span>${ex.load_mode === 'per_hand_kg' ? 'Charge (kg/main)' : 'Charge (kg)'}</span>
+          </div>
+          <div class="flex items-center gap-8">
+            <span>${isIso ? 'Durée (s)' : 'Reps'}</span>
+            <span>Fait</span>
+          </div>
+        </div>
         <div class="space-y-2">${setsHtml}</div>
         <button type="button" data-action="add-set" data-ex-id="${escapeHtml(ex.exercise_id)}" class="text-xs text-violet-400 hover:text-violet-300 font-medium">+ Ajouter une série</button>
       </div>
